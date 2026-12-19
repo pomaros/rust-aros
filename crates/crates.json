@@ -6,6 +6,12 @@
   "rev": "4c129667ce56611becdc82de6e28218c80e2e88f",
   "subdir": "alacritty_terminal"
  },
+ "async-process-0b6d6713570a": {
+  "name": "async-process",
+  "version": "2.5.0",
+  "git": "https://github.com/zed-industries/async-process.git",
+  "rev": "0b6d6713570af61806e1e5cb40e0f757cb93fd9d"
+ },
  "aws-lc-sys-0.45.0": {
   "name": "aws-lc-sys",
   "version": "0.45.0",

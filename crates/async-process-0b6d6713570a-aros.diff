@@ -1,0 +1,126 @@
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml	2026-12-19 21:16:55
++++ b/Cargo.toml	2026-12-19 21:17:16
+@@ -23,10 +23,13 @@
+ 
+ [target.'cfg(unix)'.dependencies]
+ async-lock = "3.0.0"
+-async-signal = "0.2.3"
+ rustix = { version = "1.0", default-features = false, features = ["std", "fs", "process"] }
+ 
+-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
++# AROS has no SIGCHLD: children are reaped through pidfds only.
++[target.'cfg(all(unix, not(target_os = "aros")))'.dependencies]
++async-signal = "0.2.3"
++
++[target.'cfg(any(windows, target_os = "linux", target_os = "aros"))'.dependencies]
+ async-channel = "2.0.0"
+ async-task = "4.7.0"
+ 
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/reaper/mod.rs b/src/reaper/mod.rs
+--- a/src/reaper/mod.rs	2026-12-19 21:16:55
++++ b/src/reaper/mod.rs	2026-12-19 21:17:16
+@@ -12,25 +12,25 @@
+ #![allow(irrefutable_let_patterns)]
+ 
+ /// Enable the waiting reaper.
+-#[cfg(any(windows, target_os = "linux"))]
++#[cfg(any(windows, target_os = "linux", target_os = "aros"))]
+ macro_rules! cfg_wait {
+     ($($tt:tt)*) => {$($tt)*};
+ }
+ 
+ /// Enable the waiting reaper.
+-#[cfg(not(any(windows, target_os = "linux")))]
++#[cfg(not(any(windows, target_os = "linux", target_os = "aros")))]
+ macro_rules! cfg_wait {
+     ($($tt:tt)*) => {};
+ }
+ 
+ /// Enable signals.
+-#[cfg(not(windows))]
++#[cfg(not(any(windows, target_os = "aros")))]
+ macro_rules! cfg_signal {
+     ($($tt:tt)*) => {$($tt)*};
+ }
+ 
+ /// Enable signals.
+-#[cfg(windows)]
++#[cfg(any(windows, target_os = "aros"))]
+ macro_rules! cfg_signal {
+     ($($tt:tt)*) => {};
+ }
+@@ -48,34 +48,34 @@
+ 
+ /// The underlying system reaper.
+ pub(crate) enum Reaper {
+-    #[cfg(any(windows, target_os = "linux"))]
++    #[cfg(any(windows, target_os = "linux", target_os = "aros"))]
+     /// The reaper based on the wait backend.
+     Wait(wait::Reaper),
+ 
+     /// The reaper based on the signal backend.
+-    #[cfg(not(windows))]
++    #[cfg(not(any(windows, target_os = "aros")))]
+     Signal(signal::Reaper),
+ }
+ 
+ /// The wrapper around a child.
+ pub(crate) enum ChildGuard {
+-    #[cfg(any(windows, target_os = "linux"))]
++    #[cfg(any(windows, target_os = "linux", target_os = "aros"))]
+     /// The child guard based on the wait backend.
+     Wait(wait::ChildGuard),
+ 
+     /// The child guard based on the signal backend.
+-    #[cfg(not(windows))]
++    #[cfg(not(any(windows, target_os = "aros")))]
+     Signal(signal::ChildGuard),
+ }
+ 
+ /// A lock on the reaper.
+ pub(crate) enum Lock {
+-    #[cfg(any(windows, target_os = "linux"))]
++    #[cfg(any(windows, target_os = "linux", target_os = "aros"))]
+     /// The wait-based reaper needs no lock.
+     Wait,
+ 
+     /// The lock for the signal-based reaper.
+-    #[cfg(not(windows))]
++    #[cfg(not(any(windows, target_os = "aros")))]
+     Signal(signal::Lock),
+ }
+ 
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/reaper/wait.rs b/src/reaper/wait.rs
+--- a/src/reaper/wait.rs	2026-12-19 21:16:55
++++ b/src/reaper/wait.rs	2026-12-19 21:17:16
+@@ -71,7 +71,7 @@
+             #[allow(clippy::infallible_destructuring_match)] // false positive: should respect cfg
+             let inner = match &mut child.inner {
+                 super::ChildGuard::Wait(inner) => inner,
+-                #[cfg(not(windows))]
++                #[cfg(not(any(windows, target_os = "aros")))]
+                 _ => unreachable!(),
+             };
+ 
+@@ -134,7 +134,7 @@
+ }
+ 
+ cfg_if::cfg_if! {
+-    if #[cfg(target_os = "linux")] {
++    if #[cfg(any(target_os = "linux", target_os = "aros"))] {
+         use async_io::Async;
+         use rustix::process;
+         use std::os::unix::io::OwnedFd;
+@@ -176,6 +176,11 @@
+ 
+         /// Tell if we are able to use this backend.
+         pub(crate) fn available() -> bool {
++            // AROS gives pidfds for spawned children only, never for itself.
++            if cfg!(target_os = "aros") {
++                return true;
++            }
++
+             // Create a Pidfd for the current process and see if it works.
+             let result = process::pidfd_open(
+                 process::getpid(),

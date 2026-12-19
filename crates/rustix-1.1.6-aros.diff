@@ -1159,29 +1159,6 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
          target_os = "aix",
          target_os = "espidf",
          target_os = "haiku",
-diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/pipe/syscalls.rs b/src/backend/libc/pipe/syscalls.rs
---- a/src/backend/libc/pipe/syscalls.rs	2026-12-19 17:53:06
-+++ b/src/backend/libc/pipe/syscalls.rs	2026-12-19 17:53:30
-@@ -43,6 +43,10 @@
-     target_os = "wasi"
- )))]
- pub(crate) fn pipe_with(flags: PipeFlags) -> io::Result<(OwnedFd, OwnedFd)> {
-+    #[cfg(target_os = "aros")]
-+    { Err(crate::io::Errno::NOSYS) }
-+    #[cfg(not(target_os = "aros"))]
-+    {
-     unsafe {
-         let mut result = MaybeUninit::<[OwnedFd; 2]>::uninit();
-         ret(c::pipe2(
-@@ -51,6 +55,8 @@
-         ))?;
-         let [p0, p1] = result.assume_init();
-         Ok((p0, p1))
-+    }
-+
-     }
- }
- 
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/pipe/types.rs b/src/backend/libc/pipe/types.rs
 --- a/src/backend/libc/pipe/types.rs	2026-12-19 17:53:06
 +++ b/src/backend/libc/pipe/types.rs	2026-12-19 17:53:30
@@ -1397,6 +1374,27 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
          Ok(Pid::from_raw_unchecked(pid))
      }
  }
+@@ -616,6 +670,20 @@
+     }
+     unsafe {
+         ret_owned_fd(pidfd_open(
++            pid.as_raw_nonzero().get(),
++            bitflags_bits!(flags),
++        ))
++    }
++}
++
++/// posixc.library's `pidfd_open()`, for children it started.
++#[cfg(target_os = "aros")]
++pub(crate) fn pidfd_open(
++    pid: Pid,
++    flags: crate::process::PidfdFlags,
++) -> io::Result<crate::fd::OwnedFd> {
++    unsafe {
++        super::super::conv::ret_owned_fd(c::pidfd_open(
+             pid.as_raw_nonzero().get(),
+             bitflags_bits!(flags),
+         ))
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/process/types.rs b/src/backend/libc/process/types.rs
 --- a/src/backend/libc/process/types.rs	2026-12-19 17:53:06
 +++ b/src/backend/libc/process/types.rs	2026-12-19 17:53:31
@@ -2045,6 +2043,49 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  fn tiocsctty_argument_is_zero() {
      use crate::ioctl::Ioctl;
  
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/process/mod.rs b/src/process/mod.rs
+--- a/src/process/mod.rs	2006-07-24 03:21:28
++++ b/src/process/mod.rs	2026-12-19 21:15:30
+@@ -26,7 +26,7 @@
+ mod ioctl;
+ #[cfg(not(any(target_os = "espidf", target_os = "wasi")))]
+ mod kill;
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "aros"))]
+ mod pidfd;
+ #[cfg(target_os = "linux")]
+ mod pidfd_getfd;
+@@ -88,7 +88,7 @@
+ pub use ioctl::*;
+ #[cfg(not(any(target_os = "espidf", target_os = "wasi")))]
+ pub use kill::*;
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "aros"))]
+ pub use pidfd::*;
+ #[cfg(target_os = "linux")]
+ pub use pidfd_getfd::*;
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/process/pidfd.rs b/src/process/pidfd.rs
+--- a/src/process/pidfd.rs	2006-07-24 03:21:28
++++ b/src/process/pidfd.rs	2026-12-19 21:15:36
+@@ -1,6 +1,9 @@
+ use crate::fd::OwnedFd;
+-use crate::process::{Pid, Signal};
++use crate::process::Pid;
++#[cfg(target_os = "linux")]
++use crate::process::Signal;
+ use crate::{backend, ffi, io};
++#[cfg(target_os = "linux")]
+ use backend::fd::AsFd;
+ 
+ bitflags::bitflags! {
+@@ -37,6 +40,7 @@
+ ///  - [Linux]
+ ///
+ /// [Linux]: https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html
++#[cfg(target_os = "linux")]
+ #[inline]
+ pub fn pidfd_send_signal<Fd: AsFd>(pidfd: Fd, sig: Signal) -> io::Result<()> {
+     backend::process::syscalls::pidfd_send_signal(pidfd.as_fd(), sig)
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/process/wait.rs b/src/process/wait.rs
 --- a/src/process/wait.rs	2026-12-19 17:53:06
 +++ b/src/process/wait.rs	2026-12-19 17:53:31
