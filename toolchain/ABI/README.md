@@ -74,6 +74,16 @@ The layout gate also compares `pthread_condattr_t`, both field offsets/sizes,
 A stale std libc without the condition-clock field must fail qualification;
 matching socket layouts alone cannot establish thread ABI agreement.
 
+The `posix_spawn()` records (`posix_spawnattr_t`, `posix_spawn_file_actions_t`,
+`sigset_t`) are compared by size and alignment, their members being private in
+Rust; posixc.library initializes the whole record. The `POSIX_SPAWN_*` flags,
+`WNOHANG`, the signals `kill()` accepts and the process error numbers are
+compared as constants, and the wait-status macros of `<sys/wait.h>` against the
+libc functions on an exit, a signal, a signal with core, a stop and a continue.
+These need an SDK with `spawn.h`; before one is installed, pass the core's
+`compiler/crt/posixc/include/aros/posixc` (from a commit, not a worktree being
+edited) as `--posix-headers`.
+
 The AArch64 SDK exposes `MSG_NOSIGNAL` as `0x00020000`. The integrated Rust
 libc uses that same value; the object comparison rejects a missing declaration
 or a value from a different operating system. Use `--extended-c-api` when the

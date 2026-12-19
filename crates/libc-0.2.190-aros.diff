@@ -34,7 +34,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/unix/aros/mod.rs b/src/unix/aros/mod.rs
 --- a/src/unix/aros/mod.rs	1970-01-01 01:00:00
 +++ b/src/unix/aros/mod.rs	2026-10-25 03:47:15
-@@ -0,0 +1,1260 @@
+@@ -0,0 +1,1377 @@
 +//! Bindings for the AROS C library (posixc.library / stdc.library) and
 +//! pthread.library, as shipped in the AROS SDK.
 +//!
@@ -1295,6 +1295,123 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +}
 +#[cfg(all(target_os = "aros", target_arch = "aarch64"))]
 +pub use aros_cmsg::*;
++
++// posix_spawn() (spawn.h). The records copy the SDK's
++// <aros/posixc/spawn.h> member for member; posixc.library initializes them,
++// so their sizes must match the native ones exactly.
++s! {
++    pub struct posix_spawn_file_actions_t {
++        __head: *mut c_void,
++        __tail: *mut c_void,
++        __reserved: [c_int; 8],
++    }
++
++    pub struct posix_spawnattr_t {
++        __flags: c_short,
++        __pgroup: crate::pid_t,
++        __sigdefault: sigset_t,
++        __sigmask: sigset_t,
++        __policy: c_int,
++        __param: sched_param,
++        __reserved: [c_int; 8],
++    }
++}
++
++// posix_spawn() honours RESETIDS, SETSIGDEF and SETSIGMASK; it fails with
++// ENOTSUP for the others: AROS has no process groups, sessions or POSIX
++// scheduling policies.
++pub const POSIX_SPAWN_RESETIDS: c_int = 0x01;
++pub const POSIX_SPAWN_SETPGROUP: c_int = 0x02;
++pub const POSIX_SPAWN_SETSIGDEF: c_int = 0x04;
++pub const POSIX_SPAWN_SETSIGMASK: c_int = 0x08;
++pub const POSIX_SPAWN_SETSCHEDPARAM: c_int = 0x10;
++pub const POSIX_SPAWN_SETSCHEDULER: c_int = 0x20;
++pub const POSIX_SPAWN_SETSID: c_int = 0x80;
++
++extern "C" {
++    pub fn posix_spawn(
++        pid: *mut crate::pid_t,
++        path: *const c_char,
++        file_actions: *const posix_spawn_file_actions_t,
++        attrp: *const posix_spawnattr_t,
++        argv: *const *mut c_char,
++        envp: *const *mut c_char,
++    ) -> c_int;
++    pub fn posix_spawnp(
++        pid: *mut crate::pid_t,
++        file: *const c_char,
++        file_actions: *const posix_spawn_file_actions_t,
++        attrp: *const posix_spawnattr_t,
++        argv: *const *mut c_char,
++        envp: *const *mut c_char,
++    ) -> c_int;
++
++    pub fn posix_spawn_file_actions_init(actions: *mut posix_spawn_file_actions_t) -> c_int;
++    pub fn posix_spawn_file_actions_destroy(actions: *mut posix_spawn_file_actions_t) -> c_int;
++    pub fn posix_spawn_file_actions_addclose(
++        actions: *mut posix_spawn_file_actions_t,
++        fd: c_int,
++    ) -> c_int;
++    pub fn posix_spawn_file_actions_adddup2(
++        actions: *mut posix_spawn_file_actions_t,
++        fd: c_int,
++        newfd: c_int,
++    ) -> c_int;
++    pub fn posix_spawn_file_actions_addopen(
++        actions: *mut posix_spawn_file_actions_t,
++        fd: c_int,
++        path: *const c_char,
++        oflag: c_int,
++        mode: mode_t,
++    ) -> c_int;
++    pub fn posix_spawn_file_actions_addchdir_np(
++        actions: *mut posix_spawn_file_actions_t,
++        path: *const c_char,
++    ) -> c_int;
++    pub fn posix_spawn_file_actions_addfchdir_np(
++        actions: *mut posix_spawn_file_actions_t,
++        fd: c_int,
++    ) -> c_int;
++
++    pub fn posix_spawnattr_init(attr: *mut posix_spawnattr_t) -> c_int;
++    pub fn posix_spawnattr_destroy(attr: *mut posix_spawnattr_t) -> c_int;
++    pub fn posix_spawnattr_getflags(attr: *const posix_spawnattr_t, flags: *mut c_short) -> c_int;
++    pub fn posix_spawnattr_setflags(attr: *mut posix_spawnattr_t, flags: c_short) -> c_int;
++    pub fn posix_spawnattr_getpgroup(
++        attr: *const posix_spawnattr_t,
++        pgroup: *mut crate::pid_t,
++    ) -> c_int;
++    pub fn posix_spawnattr_setpgroup(attr: *mut posix_spawnattr_t, pgroup: crate::pid_t) -> c_int;
++    pub fn posix_spawnattr_getschedparam(
++        attr: *const posix_spawnattr_t,
++        param: *mut sched_param,
++    ) -> c_int;
++    pub fn posix_spawnattr_setschedparam(
++        attr: *mut posix_spawnattr_t,
++        param: *const sched_param,
++    ) -> c_int;
++    pub fn posix_spawnattr_getschedpolicy(
++        attr: *const posix_spawnattr_t,
++        policy: *mut c_int,
++    ) -> c_int;
++    pub fn posix_spawnattr_setschedpolicy(attr: *mut posix_spawnattr_t, policy: c_int) -> c_int;
++    pub fn posix_spawnattr_getsigdefault(
++        attr: *const posix_spawnattr_t,
++        default: *mut sigset_t,
++    ) -> c_int;
++    pub fn posix_spawnattr_setsigdefault(
++        attr: *mut posix_spawnattr_t,
++        default: *const sigset_t,
++    ) -> c_int;
++    pub fn posix_spawnattr_getsigmask(
++        attr: *const posix_spawnattr_t,
++        sigmask: *mut sigset_t,
++    ) -> c_int;
++    pub fn posix_spawnattr_setsigmask(
++        attr: *mut posix_spawnattr_t,
++        sigmask: *const sigset_t,
++    ) -> c_int;
++}
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/unix/mod.rs b/src/unix/mod.rs
 --- a/src/unix/mod.rs	2006-07-24 03:21:28
 +++ b/src/unix/mod.rs	2026-10-25 03:47:15
@@ -1305,7 +1422,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 -pub type pid_t = i32;
 +cfg_if! {
 +    if #[cfg(target_os = "aros")] {
-+        // AROS pid_t is a pointer-sized integer (the process's Task pointer).
++        // AROS pid_t is intptr_t; its value is the Exec task id (et_UniqueID).
 +        pub type pid_t = isize;
 +    } else {
 +        pub type pid_t = i32;

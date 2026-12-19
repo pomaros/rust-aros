@@ -42,6 +42,11 @@ LAYOUTS = {
     "cmsghdr": "cmsg_len cmsg_level cmsg_type",
     "linger": "l_onoff l_linger",
     "timeval": "tv_sec tv_usec",
+    # posix_spawn() records: their members are private in Rust, so size and
+    # alignment are compared; posixc.library initializes the whole record.
+    "posix_spawnattr_t": "",
+    "posix_spawn_file_actions_t": "",
+    "sigset_t": "",
 }
 CONSTANTS = """
 AF_UNSPEC AF_UNIX AF_INET AF_INET6 SOCK_STREAM SOCK_DGRAM SOCK_RAW
@@ -54,7 +59,17 @@ IPV6_LEAVE_GROUP MSG_PEEK MSG_NOSIGNAL SHUT_RD SHUT_WR SHUT_RDWR
 FIONBIO FIONREAD FIOCLEX FIONCLEX EAI_SYSTEM CLOCK_REALTIME CLOCK_MONOTONIC
 POLLIN POLLPRI POLLOUT POLLERR POLLHUP POLLNVAL
 ENOSYS EINVAL EBADF EAFNOSUPPORT EOPNOTSUPP EWOULDBLOCK ECONNREFUSED
+POSIX_SPAWN_RESETIDS POSIX_SPAWN_SETPGROUP POSIX_SPAWN_SETSIGDEF
+POSIX_SPAWN_SETSIGMASK POSIX_SPAWN_SETSCHEDPARAM POSIX_SPAWN_SETSCHEDULER
+POSIX_SPAWN_SETSID WNOHANG WUNTRACED SIGHUP SIGINT SIGQUIT SIGKILL SIGTERM
+SIGPIPE ESRCH ECHILD ENOTSUP EACCES ENOENT ENOEXEC
 """.split()
+# Wait-status decoding: the macros of <sys/wait.h> and the libc functions
+# must agree on statuses of each kind (exit 42, signal 9, signal 9 with a
+# core, stopped by 19, continued). Predicates are compared as 0/1.
+WAIT_STATUSES = (0x2a00, 0x0009, 0x0089, 0x137f, 0xffff)
+WAIT_VALUES = "WEXITSTATUS WTERMSIG WSTOPSIG".split()
+WAIT_PREDICATES = "WIFEXITED WIFSIGNALED WIFSTOPPED WIFCONTINUED WCOREDUMP".split()
 # Objects the native library initializes in storage Rust only reserves: the
 # Rust declaration must be at least as large and as aligned as the native one.
 STORAGE = "pthread_mutex_t pthread_cond_t pthread_rwlock_t sem_t".split()
@@ -112,6 +127,13 @@ def records():
                    ("storage", name + ".align", f"_Alignof({name})", f"align_of::<libc::{name}>()")]
     for name in CONSTANTS:
         values.append(("direct", name, name, f"libc::{name}"))
+    for status in WAIT_STATUSES:
+        for name in WAIT_VALUES:
+            values.append(("direct", f"{name}({status:#x})", f"{name}({status:#x})",
+                           f"libc::{name}({status:#x})"))
+        for name in WAIT_PREDICATES:
+            values.append(("direct", f"{name}({status:#x})", f"!!{name}({status:#x})",
+                           f"libc::{name}({status:#x})"))
     for name in TYPES:
         cname = {"c_int": "int", "c_short": "short", "c_long": "long", "nfds_t": "unsigned int"}.get(name, name)
         values.append(("direct", name + ".size", f"sizeof({cname})",
@@ -165,7 +187,7 @@ def main():
     c = HEADER + "\n".join("#include <" + name + ">" for name in (
         "errno.h", "sys/types.h", "sys/socket.h", "sys/uio.h", "sys/time.h", "sys/ioctl.h",
         "netinet/in.h", "netinet/tcp.h", "netdb.h", "bsdsocket/native.h", "pthread.h", "sched.h",
-        "semaphore.h", "time.h", "sys/stat.h"))
+        "semaphore.h", "time.h", "sys/stat.h", "spawn.h", "sys/wait.h", "signal.h"))
     for name in ("IN", "PRI", "OUT", "ERR", "HUP", "NVAL"):
         c += "\n#define POLL" + name + " AROS_POLL_" + name
     c += '\n__attribute__((used,section(".aros_abi")))\nconst unsigned long ABI[] = {\n'
