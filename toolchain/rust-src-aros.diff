@@ -20,18 +20,18 @@
          mod gimli;
 --- a/library/panic_unwind/src/lib.rs
 +++ b/library/panic_unwind/src/lib.rs
-@@ -38,6 +38,11 @@
-     }
-     target_os = "l4re" => {
-         // L4Re is unix family but does not yet support unwinding.
+@@ -32,6 +32,11 @@
+ use core::any::Any;
+ 
+ cfg_select! {
++    target_os = "aros" => {
++        // AROS is unix family but links no unwinder; panics abort.
 +        #[path = "dummy.rs"]
 +        mod imp;
 +    }
-+    target_os = "aros" => {
-+        // AROS is unix family but links no unwinder; panics abort.
-         #[path = "dummy.rs"]
-         mod imp;
-     }
+     any(
+         all(target_family = "windows", target_env = "gnu"),
+         target_os = "psp",
 --- a/library/std/build.rs
 +++ b/library/std/build.rs
 @@ -39,6 +39,7 @@
@@ -265,7 +265,7 @@
  #[cfg(target_os = "horizon")]
 --- a/library/std/src/os/unix/mod.rs
 +++ b/library/std/src/os/unix/mod.rs
-@@ -57,6 +57,8 @@
+@@ -58,6 +58,8 @@
      pub use crate::os::fuchsia::*;
      #[cfg(target_os = "haiku")]
      pub use crate::os::haiku::*;
@@ -276,7 +276,7 @@
      #[cfg(target_os = "hurd")]
 --- a/library/std/src/os/unix/process.rs
 +++ b/library/std/src/os/unix/process.rs
-@@ -259,7 +259,7 @@
+@@ -260,7 +260,7 @@
      }
  
      fn process_group(&mut self, pgroup: i32) -> &mut process::Command {
@@ -338,15 +338,22 @@
  ))]
  use libc::off64_t;
  
-@@ -44,6 +46,7 @@
-         all(target_os = "linux", not(target_env = "musl")),
-         target_os = "android",
-         target_os = "hurd",
+@@ -40,8 +42,12 @@
+             -1
+         }
+     }
+-    any(all(target_os = "linux", not(target_env = "musl")), target_os = "android", target_os = "hurd") =>
+-    {
++    any(
++        all(target_os = "linux", not(target_env = "musl")),
++        target_os = "android",
++        target_os = "hurd",
 +        target_os = "aros",
-     ) => {
++    ) => {
          // Prefer explicit pread64 for 64-bit offset independently of libc
          // #[cfg(gnu_file_offset_bits64)].
-@@ -150,6 +153,7 @@
+         use libc::{pread64, pwrite64};
+@@ -145,6 +151,7 @@
          target_os = "espidf",
          target_os = "horizon",
          target_os = "vita",
@@ -354,7 +361,7 @@
          target_os = "nuttx"
      )))]
      pub fn read_vectored(&self, bufs: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
-@@ -167,6 +171,7 @@
+@@ -162,6 +169,7 @@
          target_os = "espidf",
          target_os = "horizon",
          target_os = "vita",
@@ -362,7 +369,7 @@
          target_os = "nuttx"
      ))]
      pub fn read_vectored(&self, bufs: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
-@@ -179,6 +184,7 @@
+@@ -174,6 +182,7 @@
              target_os = "espidf",
              target_os = "horizon",
              target_os = "vita",
@@ -370,7 +377,7 @@
              target_os = "nuttx",
              target_os = "wasi",
          )))
-@@ -386,6 +392,7 @@
+@@ -381,6 +390,7 @@
          target_os = "espidf",
          target_os = "horizon",
          target_os = "vita",
@@ -378,7 +385,7 @@
          target_os = "nuttx"
      )))]
      pub fn write_vectored(&self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
-@@ -403,6 +410,7 @@
+@@ -398,6 +408,7 @@
          target_os = "espidf",
          target_os = "horizon",
          target_os = "vita",
@@ -386,7 +393,7 @@
          target_os = "nuttx"
      ))]
      pub fn write_vectored(&self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
-@@ -415,6 +423,7 @@
+@@ -410,6 +421,7 @@
              target_os = "espidf",
              target_os = "horizon",
              target_os = "vita",
@@ -394,7 +401,7 @@
              target_os = "nuttx",
              target_os = "wasi",
          )))
-@@ -577,6 +586,7 @@
+@@ -572,6 +584,7 @@
          target_os = "linux",
          target_os = "cygwin",
          target_os = "haiku",
@@ -402,7 +409,7 @@
          target_os = "redox",
          target_os = "vxworks",
          target_os = "nto",
-@@ -602,6 +612,7 @@
+@@ -597,6 +610,7 @@
          target_os = "linux",
          target_os = "cygwin",
          target_os = "haiku",
@@ -412,23 +419,7 @@
          target_os = "nto",
 --- a/library/std/src/sys/fs/unix.rs
 +++ b/library/std/src/sys/fs/unix.rs
-@@ -32,6 +32,7 @@
-     target_os = "redox",
-     target_os = "solaris",
-     target_os = "vita",
-+    target_os = "aros",
-     target_os = "wasi",
-     all(target_os = "linux", target_env = "musl"),
- ))]
-@@ -50,6 +51,7 @@
-     target_os = "redox",
-     target_os = "solaris",
-     target_os = "vita",
-+    target_os = "aros",
-     target_os = "wasi",
- )))]
- use libc::readdir_r as readdir64_r;
-@@ -305,6 +307,7 @@
+@@ -270,6 +270,7 @@
          target_os = "espidf",
          target_os = "horizon",
          target_os = "vita",
@@ -436,80 +427,17 @@
          target_os = "nto",
          target_os = "qnx",
          target_os = "vxworks",
-@@ -439,6 +442,7 @@
-     target_os = "redox",
-     target_os = "solaris",
-     target_os = "vita",
-+    target_os = "aros",
-     target_os = "wasi",
- ))]
- pub struct DirEntry {
-@@ -466,6 +470,7 @@
-     target_os = "redox",
-     target_os = "solaris",
-     target_os = "vita",
-+    target_os = "aros",
-     target_os = "wasi",
- ))]
- struct dirent64_min {
-@@ -494,6 +499,7 @@
-     target_os = "redox",
-     target_os = "solaris",
-     target_os = "vita",
-+    target_os = "aros",
-     target_os = "wasi",
- )))]
- pub struct DirEntry {
-@@ -893,6 +899,7 @@
-         target_os = "redox",
-         target_os = "solaris",
-         target_os = "vita",
-+        target_os = "aros",
-         target_os = "wasi",
-     ))]
-     fn next(&mut self) -> Option<io::Result<DirEntry>> {
-@@ -993,6 +1000,7 @@
-         target_os = "redox",
-         target_os = "solaris",
-         target_os = "vita",
-+        target_os = "aros",
-         target_os = "wasi",
-     )))]
-     fn next(&mut self) -> Option<io::Result<DirEntry>> {
-@@ -1181,6 +1189,7 @@
-         target_os = "freebsd",
-         target_os = "fuchsia",
-         target_os = "haiku",
-+        target_os = "aros",
-         target_os = "horizon",
-         target_os = "hurd",
-         target_os = "illumos",
-@@ -1249,6 +1258,7 @@
-         target_os = "nto",
-         target_os = "qnx",
-         target_os = "vita",
-+        target_os = "aros",
-         target_os = "hurd",
-         target_os = "wasi",
-     )))]
-@@ -1267,6 +1277,7 @@
-         target_os = "nto",
-         target_os = "qnx",
-         target_os = "vita",
-+        target_os = "aros",
-         target_os = "hurd",
-         target_os = "wasi",
-     ))]
-@@ -1726,7 +1737,7 @@
- 
-     pub fn set_times(&self, times: FileTimes) -> io::Result<()> {
-         cfg_select! {
--            any(target_os = "redox", target_os = "espidf", target_os = "horizon", target_os = "nuttx") => {
-+            any(target_os = "redox", target_os = "espidf", target_os = "horizon", target_os = "nuttx", target_os = "aros") => {
+@@ -1561,7 +1562,8 @@
+                 target_os = "espidf",
+                 target_os = "horizon",
+                 target_os = "nuttx",
+-                target_os = "l4re"
++                target_os = "l4re",
++                target_os = "aros"
+             ) => {
                  // Redox doesn't appear to support `UTIME_OMIT`.
                  // ESP-IDF and HorizonOS do not support `futimens` at all and the behavior for those OS is therefore
-                 // the same as for Redox.
-@@ -1795,6 +1806,7 @@
+@@ -1649,6 +1651,7 @@
      target_os = "espidf",
      target_os = "horizon",
      target_os = "nuttx",
@@ -517,24 +445,25 @@
  )))]
  fn file_time_to_timespec(time: Option<SystemTime>) -> io::Result<libc::timespec> {
      match time {
-@@ -2116,6 +2128,7 @@
-             // Other misc platforms
+@@ -2033,6 +2036,7 @@
              target_os = "horizon",
              target_os = "vita",
+             target_os = "l4re",
 +            target_os = "aros",
              target_env = "nto70",
          ) => {
              cvt(unsafe { libc::link(original.as_ptr(), link.as_ptr()) })?;
-@@ -2189,7 +2202,7 @@
- 
- fn set_times_impl(p: &CStr, times: FileTimes, follow_symlinks: bool) -> io::Result<()> {
-     cfg_select! {
--       any(target_os = "redox", target_os = "espidf", target_os = "horizon", target_os = "nuttx", target_os = "vita", target_os = "rtems") => {
-+       any(target_os = "redox", target_os = "espidf", target_os = "horizon", target_os = "nuttx", target_os = "vita", target_os = "rtems", target_os = "aros") => {
+@@ -2114,7 +2118,8 @@
+             target_os = "horizon",
+             target_os = "nuttx",
+             target_os = "vita",
+-            target_os = "rtems"
++            target_os = "rtems",
++            target_os = "aros"
+         ) => {
              let _ = (p, times, follow_symlinks);
-             Err(io::const_error!(
-                 io::ErrorKind::Unsupported,
-@@ -2481,6 +2494,7 @@
+             Err(io::const_error!(io::ErrorKind::Unsupported, "setting file times not supported"))
+@@ -2424,6 +2429,7 @@
      target_os = "espidf",
      target_os = "horizon",
      target_os = "vita",
@@ -542,7 +471,7 @@
      target_os = "nto",
      target_os = "qnx",
      target_os = "vxworks",
-@@ -2496,6 +2510,7 @@
+@@ -2440,6 +2446,7 @@
      target_os = "espidf",
      target_os = "horizon",
      target_os = "vita",
@@ -562,18 +491,17 @@
      #[unsafe(ffi_const)]
 --- a/library/std/src/sys/net/connection/socket/mod.rs
 +++ b/library/std/src/sys/net/connection/socket/mod.rs
-@@ -82,7 +82,7 @@
-         target_os = "dragonfly", target_os = "freebsd",
-         target_os = "openbsd", target_os = "netbsd",
-         target_os = "solaris", target_os = "illumos",
--        target_os = "nto", target_os = "qnx",
-+        target_os = "nto", target_os = "qnx", target_os = "aros",
+@@ -94,6 +94,7 @@
+         target_os = "illumos",
+         target_os = "nto",
+         target_os = "qnx",
++        target_os = "aros",
      ) => {
          use crate::ffi::c_uchar;
          type IpV4MultiCastType = c_uchar;
 --- a/library/std/src/sys/net/connection/socket/unix.rs
 +++ b/library/std/src/sys/net/connection/socket/unix.rs
-@@ -204,7 +204,11 @@
+@@ -211,7 +211,11 @@
  
              let timeout = cmp::min(timeout, c_int::MAX as u64) as c_int;
  
@@ -586,7 +514,7 @@
                  -1 => {
                      let err = io::Error::last_os_error();
                      if !err.is_interrupted() {
-@@ -213,7 +217,7 @@
+@@ -220,7 +224,7 @@
                  }
                  0 => {}
                  _ => {
@@ -595,7 +523,7 @@
                          // VxWorks poll does not return  POLLHUP or POLLERR in revents. Check if the
                          // connection actually succeeded and return ok only when the socket is
                          // ready and no errors were found.
-@@ -274,6 +278,14 @@
+@@ -278,6 +282,14 @@
      }
  
      pub fn duplicate(&self) -> io::Result<Socket> {
@@ -610,7 +538,7 @@
          self.0.duplicate().map(Socket)
      }
  
-@@ -591,10 +603,15 @@
+@@ -592,12 +604,17 @@
          Ok(local_creds_persistent != 0)
      }
  
@@ -619,17 +547,19 @@
      pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
          let mut nonblocking = nonblocking as libc::c_int;
          cvt(unsafe { libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &mut nonblocking) }).map(drop)
-+    }
-+
+     }
+ 
 +    #[cfg(target_os = "aros")]
 +    pub fn set_nonblocking(&self, enabled: bool) -> io::Result<()> {
 +        cvt(unsafe { libc::aros_socket_nonblocking(self.as_raw_fd(), enabled as c_int) }).map(drop)
-     }
- 
++    }
++
      #[cfg(target_os = "vita")]
+     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
+         let option = nonblocking as libc::c_int;
 --- a/library/std/src/sys/pal/unix/mod.rs
 +++ b/library/std/src/sys/pal/unix/mod.rs
-@@ -84,7 +84,8 @@
+@@ -83,7 +83,8 @@
              target_os = "horizon",
              target_os = "vita",
              target_os = "rtems",
@@ -641,7 +571,7 @@
          'poll: {
 --- a/library/std/src/sys/pal/unix/sync/condvar.rs
 +++ b/library/std/src/sys/pal/unix/sync/condvar.rs
-@@ -140,6 +140,7 @@
+@@ -141,6 +141,7 @@
      target_os = "espidf",
      target_os = "horizon",
      target_os = "l4re",
@@ -649,7 +579,7 @@
      target_os = "redox",
      target_os = "teeos",
  )))]
-@@ -195,6 +196,7 @@
+@@ -198,6 +199,7 @@
      target_os = "espidf",
      target_os = "horizon",
      target_os = "l4re",
@@ -690,14 +620,14 @@
  
  #[cfg(not(any(test, doctest)))]
  cfg_select! {
--    any(target_env = "msvc", target_family = "wasm", target_os = "motor") => {
-+    any(target_env = "msvc", target_family = "wasm", target_os = "motor", target_os = "aros") => {
+-    any(target_env = "msvc", target_family = "wasm") => {
++    any(target_env = "msvc", target_family = "wasm", target_os = "aros") => {
          // This is required by the compiler to exist (e.g., it's a lang item),
          // but it's never actually called by the compiler because
          // __CxxFrameHandler3 (msvc) / __gxx_wasm_personality_v0 (wasm) is the
 --- a/library/std/src/sys/process/unix/unix.rs
 +++ b/library/std/src/sys/process/unix/unix.rs
-@@ -1191,8 +1191,10 @@
+@@ -1199,8 +1199,10 @@
          #[cfg(not(target_os = "l4re"))]
          libc::SIGPROF => " (SIGPROF)",
          #[cfg(not(any(target_os = "l4re", target_os = "rtems")))]
@@ -720,8 +650,7 @@
          target_os = "openbsd",
 --- a/library/std/src/sys/thread/unix.rs
 +++ b/library/std/src/sys/thread/unix.rs
-@@ -161,7 +161,8 @@
-             target_vendor = "apple",
+@@ -167,6 +167,7 @@
              target_os = "cygwin",
              target_os = "redox",
              target_os = "wasi",
@@ -741,14 +670,15 @@
      unsafe {
 --- a/library/unwind/src/lib.rs
 +++ b/library/unwind/src/lib.rs
-@@ -19,6 +19,7 @@
+@@ -18,7 +18,7 @@
+     target_env = "msvc" => {
          // Windows MSVC no extra unwinder support needed
      }
+-    any(target_os = "none", target_os = "espidf", target_os = "nuttx") => {
++    any(target_os = "aros", target_os = "none", target_os = "espidf", target_os = "nuttx") => {
+         // These "unix" family members do not have unwinder.
+     }
      any(
-+        target_os = "aros",
-         target_os = "l4re",
-         target_os = "none",
-         target_os = "espidf",
 --- a/library/vendor/libc-0.2.189/.cargo-checksum.json
 +++ b/library/vendor/libc-0.2.189/.cargo-checksum.json
 @@ -1 +1 @@
@@ -2283,7 +2213,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
  //! Several methods in this module perform basic path normalization by disregarding
  //! repeated separators, non-leading `.` components, and trailing separators. These include:
  //! - Methods for iteration, such as [`Path::components`] and [`Path::iter`]
-@@ -149,6 +156,13 @@
+@@ -150,6 +157,13 @@
  #[derive(Copy, Clone, Debug, Hash, PartialOrd, Ord, PartialEq, Eq)]
  #[stable(feature = "rust1", since = "1.0.0")]
  pub enum Prefix<'a> {
@@ -2297,7 +2227,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
      /// Verbatim prefix, e.g., `\\?\cat_pics`.
      ///
      /// Verbatim prefixes consist of `\\?\` immediately followed by the given
-@@ -212,6 +226,8 @@
+@@ -213,6 +227,8 @@
              UNC(x, y) => 2 + os_str_len(x) + if os_str_len(y) > 0 { 1 + os_str_len(y) } else { 0 },
              DeviceNS(x) => 4 + os_str_len(x),
              Disk(_) => 2,
@@ -2306,7 +2236,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
          }
      }
  
-@@ -284,6 +300,8 @@
+@@ -285,6 +301,8 @@
  pub const SEPARATORS_STR: &[&str] = crate::sys::path::SEPARATORS_STR;
  
  /// The primary separator of path components for the current platform, represented as a [`char`];
@@ -2316,17 +2246,17 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
  #[stable(feature = "rust1", since = "1.0.0")]
  #[cfg_attr(not(test), rustc_diagnostic_item = "path_main_separator")]
 @@ -502,6 +520,10 @@
+ }
  
  /// A single component of a path.
- ///
++///
 +/// On native AROS, a volume prefix is followed by an implicit `RootDir`
 +/// spelling `:`, and `ParentDir` spells `/`. Dot names are ordinary names;
 +/// repeated slashes carry parent traversal rather than being normalized away.
-+///
+ ///
  /// A `Component` roughly corresponds to a substring between path separators
  /// (`/` or `\`).
- ///
-@@ -573,9 +595,15 @@
+@@ -574,9 +596,15 @@
      pub fn as_os_str(self) -> &'a OsStr {
          match self {
              Component::Prefix(p) => p.as_os_str(),
@@ -2342,20 +2272,20 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
              Component::Normal(path) => path,
          }
      }
-@@ -598,6 +626,12 @@
- }
+@@ -600,6 +628,12 @@
  
  /// An iterator over the [`Component`]s of a [`Path`].
-+///
+ ///
 +/// Native AROS preserves DOS parent slashes and literal dot names. One trailing
 +/// delimiter after a normal name is ignored; additional slashes are parents.
 +/// An AROS volume prefix contains its implicit root colon. As with Windows UNC
 +/// implicit roots, `as_path` may retain that colon after its RootDir was consumed
 +/// from the back while the Prefix component remains unconsumed.
- ///
++///
  /// This `struct` is created by the [`components`] method on [`Path`].
  /// See its documentation for more.
-@@ -618,6 +652,7 @@
+ ///
+@@ -619,6 +653,7 @@
  #[derive(Clone)]
  #[must_use = "iterators are lazy and do nothing unless consumed"]
  #[stable(feature = "rust1", since = "1.0.0")]
@@ -2363,7 +2293,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
  pub struct Components<'a> {
      // The path left to parse components from
      path: &'a [u8],
-@@ -636,6 +671,22 @@
+@@ -637,6 +672,22 @@
      back: State,
  }
  
@@ -2386,7 +2316,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
  /// An iterator over the [`Component`]s of a [`Path`], as [`OsStr`] slices.
  ///
  /// This `struct` is created by the [`iter`] method on [`Path`].
-@@ -664,6 +715,7 @@
+@@ -665,6 +716,7 @@
      }
  }
  
@@ -2394,7 +2324,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
  impl<'a> Components<'a> {
      // how long is the prefix, if any?
      #[inline]
-@@ -917,6 +969,7 @@
+@@ -918,6 +970,7 @@
  impl FusedIterator for Iter<'_> {}
  
  #[stable(feature = "rust1", since = "1.0.0")]
@@ -2402,7 +2332,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
  impl<'a> Iterator for Components<'a> {
      type Item = Component<'a>;
  
-@@ -972,6 +1025,7 @@
+@@ -973,6 +1026,7 @@
  }
  
  #[stable(feature = "rust1", since = "1.0.0")]
@@ -2410,7 +2340,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
  impl<'a> DoubleEndedIterator for Components<'a> {
      fn next_back(&mut self) -> Option<Component<'a>> {
          while !self.finished() {
-@@ -1023,6 +1077,7 @@
+@@ -1024,6 +1078,7 @@
  impl FusedIterator for Components<'_> {}
  
  #[stable(feature = "rust1", since = "1.0.0")]
@@ -2418,7 +2348,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
  impl<'a> PartialEq for Components<'a> {
      #[inline]
      fn eq(&self, other: &Components<'a>) -> bool {
-@@ -1068,6 +1123,7 @@
+@@ -1069,6 +1124,7 @@
      }
  }
  
@@ -2426,7 +2356,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
  fn compare_components(mut left: Components<'_>, mut right: Components<'_>) -> cmp::Ordering {
      // Fast path for long shared prefixes
      //
-@@ -1338,6 +1394,7 @@
+@@ -1339,6 +1395,7 @@
          self._push(path.as_ref())
      }
  
@@ -2435,33 +2365,33 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
          // in general, a separator is needed if the rightmost byte is not a separator
          let buf = self.inner.as_encoded_bytes();
 @@ -2580,6 +2637,10 @@
+     }
  
      /// Returns `true` if the `Path` has a root.
-     ///
++    ///
 +    /// Native AROS paths have a root when they have a volume/assign prefix or
 +    /// start with `:` (current-volume root). Leading `/` denotes a relative
 +    /// parent, not a root.
-+    ///
+     ///
      /// * On Unix, a path has a root if it begins with `/`.
      ///
-     /// * On Windows, a path has a root if it:
 @@ -2982,6 +3043,7 @@
      #[unstable(feature = "path_trailing_sep", issue = "142503")]
      #[must_use]
      #[inline]
 +    #[cfg(not(target_os = "aros"))]
      pub fn has_trailing_sep(&self) -> bool {
-         self.as_os_str().as_encoded_bytes().last().copied().is_some_and(is_sep_byte)
-     }
-@@ -3033,6 +3095,7 @@
+         let comps = self.components();
+         self.as_os_str().as_encoded_bytes().last().copied().is_some_and(|b| comps.is_sep_byte(b))
+@@ -3034,6 +3096,7 @@
      #[unstable(feature = "path_trailing_sep", issue = "142503")]
      #[must_use]
      #[inline]
 +    #[cfg(not(target_os = "aros"))]
      pub fn trim_trailing_sep(&self) -> &Path {
+         let comps = self.components();
          if self.has_trailing_sep() && (!self.has_root() || self.parent().is_some()) {
-             let mut bytes = self.inner.as_encoded_bytes();
-@@ -3241,6 +3304,7 @@
+@@ -3243,6 +3306,7 @@
      ///
      /// [`CurDir`]: Component::CurDir
      #[stable(feature = "rust1", since = "1.0.0")]
@@ -2469,15 +2399,14 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
      pub fn components(&self) -> Components<'_> {
          let prefix = parse_prefix(self.as_os_str());
          Components {
-@@ -3412,20 +3476,24 @@
+@@ -3414,22 +3478,26 @@
          absolute(self)
      }
  
 -    /// Normalize a path, including `..` without traversing the filesystem.
--    ///
--    /// Returns an error if normalization would leave leading `..` components.
 +    /// Normalize a path, including parent components, without traversing the filesystem.
-+    ///
+     ///
+-    /// Returns an error if normalization would leave leading `..` components.
 +    /// Returns an error if normalization would leave leading parent components.
 +    /// On Unix and Windows, parent components are spelled `..`. On native AROS,
 +    /// parents are slash components: `a/b//c` normalizes to `a/c`, while `.` and
@@ -2495,6 +2424,8 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
      ///
      /// </div>
      ///
+     /// On Windows this will convert all `/` to `\` unless a [verbatim](Prefix::is_verbatim()) path is given.
+     ///
 -    /// [`path::absolute`](absolute) is an alternative that preserves `..`.
 -    /// Or [`Path::canonicalize`] can be used to resolve any `..` by querying the filesystem.
 +    /// [`path::absolute`](absolute) is an alternative that preserves parent components.
@@ -2502,7 +2433,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
      #[unstable(feature = "normalize_lexically", issue = "134694")]
      pub fn normalize_lexically(&self) -> Result<PathBuf, NormalizeError> {
          let mut lexical = PathBuf::new();
-@@ -3792,6 +3860,7 @@
+@@ -3796,6 +3864,7 @@
  }
  
  #[stable(feature = "rust1", since = "1.0.0")]

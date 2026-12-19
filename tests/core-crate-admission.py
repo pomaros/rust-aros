@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix='core-libc-admission-') as tmp:
     def configure(native, real=False):
         (config/'aros.cfg').write_text('\n'.join([
             'PYTHON := '+sys.executable,
-            'TARGET_RUST_VER := '+('nightly-2026-08-04' if native else '1.98.1'),
+            'TARGET_RUST_VER := '+('nightly-2026-09-27' if native else '1.98.1'),
             'AROS_TARGET_CPU := aarch64', 'AROS_TOOLCHAIN := llvm',
             'PORTSDIR := '+str(root/'ports'), 'PORTSSOURCEDIR := '+str(root/'downloads'),
             'GENDIR := '+str(root/'generated'),

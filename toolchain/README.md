@@ -3,7 +3,8 @@
 
 # The toolchain
 
-The official `nightly-2026-08-04` compiler (Rust 1.99), an external native
+The official `nightly-2026-09-27` compiler (Rust 1.101.0-nightly, which
+contains everything stable in Rust 1.100), an external native
 AArch64 target JSON and a library-only patch to its stock `rust-src`.
 `build.py` builds the patched std and a probe archive in a new output
 directory; `integrate.py` fetches the pinned official components and installs
@@ -20,7 +21,7 @@ it. Application builds must verify the installed manifest before using it.
 
 ## Inputs and provenance
 
-- `aarch64-unknown-aros.json` expresses the official nightly Rust 1.99 AROS target
+- `aarch64-unknown-aros.json` expresses the official nightly Rust 1.101 AROS target
   parameters, including Unix-family std selection, large code model, static
   relocation, inline stack probes, aborting panics and native x18 use.
   Automatic GDB script emission is disabled: its weak reference produces GOT
@@ -124,7 +125,9 @@ context admission. These checks do not execute the native TCP/IP stack.
 
 ## Application consumption
 
-The private sysroot contains the compiled target std rlibs. An SDK build also
+The private sysroot contains the compiled target std rlibs and their `.rmeta`
+files: Cargo builds the rlibs without embedded metadata, so rustc reads each
+crate's metadata from the file beside it. An SDK build also
 provides `libaros_rs_platform.a`, the `aarch64-aros-cc` linker driver and a generated
 `cargo-config.toml` that selects this driver and the SDK's native library path.
 The platform archive contains one provider for unsupported POSIX calls as well
@@ -140,7 +143,7 @@ no host-library or Linux fallback.
 Applications can use the precompiled std without `-Zbuild-std`:
 
 ```sh
-RUSTC=/path/to/output/rustc cargo +nightly-2026-08-04 \
+RUSTC=/path/to/output/rustc cargo +nightly-2026-09-27 \
   --config /path/to/output/cargo-config.toml \
   build --target /path/to/output/aarch64-unknown-aros.json -Zjson-target-spec
 ```
