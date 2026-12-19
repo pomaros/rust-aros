@@ -27,10 +27,8 @@ arguments, partial I/O, output address propagation, getsockopt length overflow
 and failure preservation, clone/close and boolean nonblocking conversion.
 The dispatcher does not retain request or stack address pointers.
 
-The writable-wait fixture checks the native POLL operation with only the WRITE
-mask, four timeout values, all eight result mask combinations, and returned
-EINVAL/EINTR/EBADF. This is a single-descriptor readiness operation, not generic
-POSIX poll. Unsupported socketpair and message-I/O operations return the exact
+Readiness is not part of the bridge: poll() and select() are posixc's, over
+fd.library's common wait, which AROSTCP sockets report to. Unsupported socketpair and message-I/O operations return the exact
 capability errors without dispatch or mutation of descriptors, message records,
 address storage or control buffers, including null-pointer arguments.
 

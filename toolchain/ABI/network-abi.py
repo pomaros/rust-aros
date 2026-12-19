@@ -47,6 +47,9 @@ LAYOUTS = {
     "posix_spawnattr_t": "",
     "posix_spawn_file_actions_t": "",
     "sigset_t": "",
+    # Readiness: poll.h, sys/eventfd.h.
+    "nfds_t": "",
+    "eventfd_t": "",
 }
 CONSTANTS = """
 AF_UNSPEC AF_UNIX AF_INET AF_INET6 SOCK_STREAM SOCK_DGRAM SOCK_RAW
@@ -57,7 +60,9 @@ TCP_NODELAY IP_TTL IP_MULTICAST_TTL IP_MULTICAST_LOOP IP_ADD_MEMBERSHIP
 IP_DROP_MEMBERSHIP IPV6_MULTICAST_LOOP IPV6_V6ONLY IPV6_JOIN_GROUP
 IPV6_LEAVE_GROUP MSG_PEEK MSG_NOSIGNAL SHUT_RD SHUT_WR SHUT_RDWR
 FIONBIO FIONREAD FIOCLEX FIONCLEX EAI_SYSTEM CLOCK_REALTIME CLOCK_MONOTONIC
-POLLIN POLLPRI POLLOUT POLLERR POLLHUP POLLNVAL
+POLLIN POLLPRI POLLOUT POLLERR POLLHUP POLLNVAL POLLRDNORM POLLRDBAND
+POLLWRNORM POLLWRBAND EFD_SEMAPHORE EFD_CLOEXEC EFD_NONBLOCK PIDFD_NONBLOCK
+O_NONBLOCK O_CLOEXEC EAGAIN
 ENOSYS EINVAL EBADF EAFNOSUPPORT EOPNOTSUPP EWOULDBLOCK ECONNREFUSED
 POSIX_SPAWN_RESETIDS POSIX_SPAWN_SETPGROUP POSIX_SPAWN_SETSIGDEF
 POSIX_SPAWN_SETSIGMASK POSIX_SPAWN_SETSCHEDPARAM POSIX_SPAWN_SETSCHEDULER
@@ -138,7 +143,7 @@ def records():
         cname = {"c_int": "int", "c_short": "short", "c_long": "long", "nfds_t": "unsigned int"}.get(name, name)
         values.append(("direct", name + ".size", f"sizeof({cname})",
                        f"size_of::<libc::{name}>()"))
-    return [(g,n,c.replace("struct pollfd", "struct aros_socket_pollfd"),r) for g,n,c,r in values]
+    return values
 
 
 def main():
@@ -187,9 +192,8 @@ def main():
     c = HEADER + "\n".join("#include <" + name + ">" for name in (
         "errno.h", "sys/types.h", "sys/socket.h", "sys/uio.h", "sys/time.h", "sys/ioctl.h",
         "netinet/in.h", "netinet/tcp.h", "netdb.h", "bsdsocket/native.h", "pthread.h", "sched.h",
-        "semaphore.h", "time.h", "sys/stat.h", "spawn.h", "sys/wait.h", "signal.h"))
-    for name in ("IN", "PRI", "OUT", "ERR", "HUP", "NVAL"):
-        c += "\n#define POLL" + name + " AROS_POLL_" + name
+        "semaphore.h", "time.h", "sys/stat.h", "spawn.h", "sys/wait.h", "signal.h",
+        "poll.h", "fcntl.h", "unistd.h", "sys/eventfd.h", "sys/pidfd.h"))
     c += '\n__attribute__((used,section(".aros_abi")))\nconst unsigned long ABI[] = {\n'
     for entry in entries:
         if entry[1] in CONSTANTS:

@@ -198,7 +198,7 @@ fn main() {
             Err(e) => r.case(name, e.kind() == ErrorKind::NotFound, format_args!("{e} kind {:?}", e.kind())),
         }
     }
-    match Command::new("no-such-program-in-path").env("PATH", "/no/such/dir").spawn() {
+    match Command::new("no-such-program-in-path").env("PATH", "RAM:no/such/dir").spawn() {
         Ok(mut c) => {
             let _ = c.kill();
             r.case("missing-changed-path", false, "spawned");
@@ -256,28 +256,48 @@ fn main() {
 
     // A changed PATH is searched by std, as posixc's posix_spawnp()
     // searches the caller's: both must find (or miss) the same program.
+    // PATH holds AROS paths separated by ';'; an empty entry is the current
+    // directory and a relative entry is relative to the caller's.
     let file = me().rsplit(['/', ':']).next().unwrap_or_default().to_string();
     let saved_path = std::env::var_os("PATH");
     let outcome = |r: io::Result<ExitStatus>| match r {
         Ok(s) => format!("exit {:?}", s.code()),
         Err(e) => format!("{:?}", e.kind()),
     };
-    // From SYS:, the entry "Tests" names the probe's directory; ':' and ','
-    // separate entries, so an AROS volume cannot be one.
+    let restore_path = || match &saved_path {
+        Some(p) => unsafe { std::env::set_var("PATH", p) },
+        None => unsafe { std::env::remove_var("PATH") },
+    };
+    // From SYS:, the entry "Tests" names the probe's directory.
     let saved_dir = std::env::current_dir();
     let moved = std::env::set_current_dir("SYS:").is_ok();
-    for path in ["", ".", "/SYS/Tests", "SYS:Tests", "Tests"] {
+    for (path, expect_found) in
+        [("", false), ("Tests", true), ("SYS:Tests", true), ("RAM:nowhere;SYS:Tests", true), ("RAM:nowhere", false)]
+    {
         let rust = outcome(Command::new(&file).args(["child-echo", "", "3"]).env("PATH", path).status());
         unsafe { std::env::set_var("PATH", path) };
         let posixc = outcome(Command::new(&file).args(["child-echo", "", "3"]).status());
-        match &saved_path {
-            Some(p) => unsafe { std::env::set_var("PATH", p) },
-            None => unsafe { std::env::remove_var("PATH") },
-        }
-        let found = path != "Tests" || (moved && rust == "exit Some(3)");
-        r.case(&format!("path-search[{path:?}]"), rust == posixc && found,
-               format_args!("std search: {rust}, posix_spawnp with the caller's PATH: {posixc}"));
+        restore_path();
+        let expected = if expect_found { "exit Some(3)" } else { "NotFound" };
+        r.case(&format!("path-search[{path:?}]"), moved && rust == posixc && rust == expected,
+               format_args!("std search: {rust}, posix_spawnp with the caller's PATH: {posixc}, expected {expected}"));
     }
+    // A relative entry names the caller's directory, not the child's.
+    let rust = outcome(Command::new(&file).args(["child-echo", "", "3"]).env("PATH", "Tests")
+                           .current_dir("RAM:").status());
+    r.case("path-relative-caller-dir", moved && rust == "exit Some(3)",
+           format_args!("PATH=Tests from SYS:, child in RAM:: {rust}"));
+    // A name in no PATH entry is still found in C: (after the Shell path),
+    // whether std searched a changed PATH first or posix_spawnp() did.
+    let plain = outcome(Command::new("Date").stdout(Stdio::null()).status());
+    let changed = outcome(Command::new("Date").env("PATH", "RAM:nowhere").stdout(Stdio::null()).status());
+    r.case("path-search-c", plain == "exit Some(0)" && changed == plain,
+           format_args!("Date: {plain}, with PATH=RAM:nowhere: {changed}"));
+    let joined = std::env::join_paths(["SYS:Tools", "Work:bin"]).map(|p| p.into_string());
+    let split: Vec<_> = std::env::split_paths("SYS:Tools;Work:bin").collect();
+    r.case("path-syntax", matches!(&joined, Ok(Ok(j)) if j == "SYS:Tools;Work:bin")
+               && split == [std::path::PathBuf::from("SYS:Tools"), std::path::PathBuf::from("Work:bin")],
+           format_args!("join_paths {joined:?} split_paths {split:?}"));
     if let Ok(dir) = saved_dir {
         let _ = std::env::set_current_dir(dir);
     }

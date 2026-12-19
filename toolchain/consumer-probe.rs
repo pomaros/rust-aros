@@ -26,7 +26,7 @@ fn main() {
     let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
     assert!(fd >= 0);
     assert_eq!(unsafe { libc::close(fd) }, 0);
-    // Empty poll is a real native wait; sockets use batch readiness below.
+    // Empty poll is a real native wait.
     assert_eq!(unsafe { libc::poll(std::ptr::null_mut(), 0, 0) }, 0);
     assert_eq!(unsafe { libc::if_nametoindex(c"unavailable".as_ptr()) }, 0);
     assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ENOSYS));
@@ -57,9 +57,10 @@ fn main() {
     let clone = file.try_clone().unwrap();
     trace(c"file-write-at");
     use std::os::fd::AsRawFd;
-    let mut unsupported = libc::pollfd { fd: file.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-    assert_eq!(unsafe { libc::poll(&mut unsupported, 1, 0) }, -1);
-    assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::EOPNOTSUPP));
+    // A regular file is always ready (posixc poll()).
+    let mut ready = libc::pollfd { fd: file.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    assert_eq!(unsafe { libc::poll(&mut ready, 1, 0) }, 1);
+    assert_eq!(ready.revents, libc::POLLIN);
     assert_ne!(unsafe { libc::fcntl(clone.as_raw_fd(), libc::F_GETFD) } & libc::FD_CLOEXEC, 0);
     let plain = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD, 20) };
     assert!(plain >= 20);

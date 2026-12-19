@@ -501,20 +501,7 @@
          type IpV4MultiCastType = c_uchar;
 --- a/library/std/src/sys/net/connection/socket/unix.rs
 +++ b/library/std/src/sys/net/connection/socket/unix.rs
-@@ -211,7 +211,11 @@
- 
-             let timeout = cmp::min(timeout, c_int::MAX as u64) as c_int;
- 
--            match unsafe { libc::poll(&mut pollfd, 1, timeout) } {
-+            #[cfg(target_os = "aros")]
-+            let ready = unsafe { libc::aros_socket_wait_writable(pollfd.fd, timeout) };
-+            #[cfg(not(target_os = "aros"))]
-+            let ready = unsafe { libc::poll(&mut pollfd, 1, timeout) };
-+            match ready {
-                 -1 => {
-                     let err = io::Error::last_os_error();
-                     if !err.is_interrupted() {
-@@ -220,7 +224,7 @@
+@@ -220,7 +220,7 @@
                  }
                  0 => {}
                  _ => {
@@ -523,7 +510,7 @@
                          // VxWorks poll does not return  POLLHUP or POLLERR in revents. Check if the
                          // connection actually succeeded and return ok only when the socket is
                          // ready and no errors were found.
-@@ -278,6 +282,14 @@
+@@ -278,6 +278,14 @@
      }
  
      pub fn duplicate(&self) -> io::Result<Socket> {
@@ -538,7 +525,7 @@
          self.0.duplicate().map(Socket)
      }
  
-@@ -592,12 +604,17 @@
+@@ -592,12 +600,17 @@
          Ok(local_creds_persistent != 0)
      }
  
@@ -572,12 +559,11 @@
              if opened_devnull == -1 {
                  // If the stream is closed but we failed to reopen it, abort the
                  // process. Otherwise we wouldn't preserve the safety of
-@@ -83,7 +87,8 @@
+@@ -83,7 +87,7 @@
              target_os = "horizon",
              target_os = "vita",
              target_os = "rtems",
 -            // The poll on Darwin doesn't set POLLNVAL for closed fds when `events == 0`.
-+            target_os = "aros", // no `poll`
 +            // The poll on Darwin does not set POLLNVAL for closed fds when events == 0.
              target_vendor = "apple",
          )))]
@@ -602,7 +588,19 @@
  ))]
 --- a/library/std/src/sys/paths/unix.rs
 +++ b/library/std/src/sys/paths/unix.rs
-@@ -355,6 +355,16 @@
+@@ -11,7 +11,11 @@
+ use crate::sys::pal::cvt;
+ use crate::{fmt, io, iter, mem, ptr, slice, str};
+ 
++#[cfg(not(target_os = "aros"))]
+ const PATH_SEPARATOR: u8 = b':';
++// AROS paths name a volume with ':', so PATH entries are separated by ';'.
++#[cfg(target_os = "aros")]
++const PATH_SEPARATOR: u8 = b';';
+ 
+ #[cfg(target_os = "espidf")]
+ pub fn getcwd() -> io::Result<PathBuf> {
+@@ -355,6 +359,16 @@
      }
  }
  
@@ -619,7 +617,7 @@
  #[cfg(target_os = "redox")]
  pub fn current_exe() -> io::Result<PathBuf> {
      crate::fs::read_to_string("/scheme/sys/exe").map(PathBuf::from)
-@@ -422,6 +432,7 @@
+@@ -422,6 +436,7 @@
          cfg_select! {
              target_vendor = "apple" => darwin_temp_dir(),
              target_os = "android" => PathBuf::from("/data/local/tmp"),
@@ -638,44 +636,18 @@
          // This is required by the compiler to exist (e.g., it's a lang item),
          // but it's never actually called by the compiler because
          // __CxxFrameHandler3 (msvc) / __gxx_wasm_personality_v0 (wasm) is the
---- a/library/std/src/sys/pipe/mod.rs
-+++ b/library/std/src/sys/pipe/mod.rs
-@@ -4,6 +4,8 @@
-     unix => {
-         mod unix;
-         pub use unix::{Pipe, pipe};
-+        #[cfg(target_os = "aros")]
-+        pub(crate) use unix::CLOEXEC_LOCK;
-     }
-     windows => {
-         mod windows;
 --- a/library/std/src/sys/pipe/unix.rs
 +++ b/library/std/src/sys/pipe/unix.rs
-@@ -5,6 +5,11 @@
- 
- pub type Pipe = FileDesc;
- 
-+/// Held for writing while a descriptor exists without its close-on-exec flag,
-+/// for reading while posix_spawn() copies the descriptor table to a child.
-+#[cfg(target_os = "aros")]
-+pub(crate) static CLOEXEC_LOCK: crate::sync::RwLock<()> = crate::sync::RwLock::new(());
-+
- pub fn pipe() -> io::Result<(Pipe, Pipe)> {
-     let mut fds = [0; 2];
- 
-@@ -28,6 +33,12 @@
+@@ -22,7 +22,8 @@
+             target_os = "netbsd",
+             target_os = "openbsd",
+             target_os = "cygwin",
+-            target_os = "redox"
++            target_os = "redox",
++            target_os = "aros"
+         ) => unsafe {
+             cvt(libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC))?;
              Ok((Pipe::from_raw_fd(fds[0]), Pipe::from_raw_fd(fds[1])))
-         },
-         _ => unsafe {
-+            // Without pipe2(), a child spawned by another thread between
-+            // pipe() and set_cloexec() would inherit both ends; one holding
-+            // a write end keeps the reader from seeing end of file for as
-+            // long as it lives. AROS spawns under the read side of this lock.
-+            #[cfg(target_os = "aros")]
-+            let _cloexec = CLOEXEC_LOCK.write().unwrap_or_else(crate::sync::PoisonError::into_inner);
-             cvt(libc::pipe(fds.as_mut_ptr()))?;
- 
-             let fd0 = Pipe::from_raw_fd(fds[0]);
 --- a/library/std/src/sys/process/unix/common.rs
 +++ b/library/std/src/sys/process/unix/common.rs
 @@ -31,6 +31,10 @@
@@ -689,36 +661,6 @@
      _ => {
          const DEV_NULL: &CStr = c"/dev/null";
      }
-@@ -637,6 +641,29 @@
- 
- pub type ChildPipe = crate::sys::pipe::Pipe;
- 
-+// poll() on AROS does not cover pipes yet: stderr is read on a thread of its
-+// own, so neither pipe can fill up and block the child.
-+#[cfg(target_os = "aros")]
-+pub fn read_output(
-+    out: ChildPipe,
-+    stdout: &mut Vec<u8>,
-+    err: ChildPipe,
-+    stderr: &mut Vec<u8>,
-+) -> io::Result<()> {
-+    let reader = crate::thread::Builder::new().name("stderr reader".into()).spawn(move || {
-+        let mut buffer = Vec::new();
-+        err.read_to_end(&mut buffer).map(|_| buffer)
-+    })?;
-+    let result = out.read_to_end(stdout);
-+    let error_output = reader
-+        .join()
-+        .unwrap_or_else(|_| Err(io::const_error!(io::ErrorKind::Other, "the stderr reader failed")));
-+    result?;
-+    stderr.append(&mut error_output?);
-+    Ok(())
-+}
-+
-+#[cfg(not(target_os = "aros"))]
- pub fn read_output(
-     out: ChildPipe,
-     stdout: &mut Vec<u8>,
 --- a/library/std/src/sys/process/unix/unix.rs
 +++ b/library/std/src/sys/process/unix/unix.rs
 @@ -432,6 +432,7 @@
@@ -745,7 +687,7 @@
          if self.get_gid().is_some()
              || self.get_uid().is_some()
              || (self.env_saw_path() && !self.program_is_path())
-@@ -476,6 +479,20 @@
+@@ -476,6 +479,21 @@
              return Ok(None);
          }
  
@@ -755,18 +697,19 @@
 +        let aros_program = {
 +            self.aros_check_spawnable()?;
 +            // posix_spawnp() searches the caller's PATH, Command searches
-+            // the child's: search a changed PATH here.
++            // the child's: search a changed PATH here, and leave the Shell
++            // path and C: to posix_spawnp() when it holds no match.
 +            if self.env_saw_path() && !aros_program_is_path(self.get_program_cstr()) {
-+                Some(aros_search_path(self.get_program_cstr(), envp)?)
++                aros_search_path(self.get_program_cstr(), envp)
 +            } else {
-+                None
++                Err(false)
 +            }
 +        };
 +
          cfg_select! {
              target_os = "linux" => {
                  use crate::sys::weak::weak;
-@@ -612,7 +629,7 @@
+@@ -612,7 +630,7 @@
          /// Some platforms can set a new working directory for a spawned process in the
          /// `posix_spawn` path. This function looks up the function pointer for adding
          /// such an action to a `posix_spawn_file_actions_t` struct.
@@ -775,7 +718,7 @@
          fn get_posix_spawn_addchdir() -> Option<PosixSpawnAddChdirFn> {
              use crate::sys::weak::weak;
  
-@@ -647,8 +664,9 @@
+@@ -647,8 +665,9 @@
          /// where static linking is possible we need to either check for the presence
          /// of the symbol at compile time or know about it upfront.
          ///
@@ -787,18 +730,7 @@
          fn get_posix_spawn_addchdir() -> Option<PosixSpawnAddChdirFn> {
              // Our minimum required musl supports this function, so we can just use it.
              Some(libc::posix_spawn_file_actions_addchdir_np)
-@@ -775,12 +793,25 @@
- 
-             cvt_nz(libc::posix_spawnattr_setflags(attrs.0.get(), flags as _))?;
- 
-+            // No descriptor of another thread may lack FD_CLOEXEC while the
-+            // child copies the table (see sys::pipe::CLOEXEC_LOCK).
-+            #[cfg(target_os = "aros")]
-+            let _cloexec = crate::sys::pipe::CLOEXEC_LOCK
-+                .read()
-+                .unwrap_or_else(crate::sync::PoisonError::into_inner);
-+
-             // Make sure we synchronize access to the global `environ` resource
+@@ -779,8 +798,14 @@
              let _env_lock = sys::env::env_read_lock();
              let envp = envp.map(|c| c.as_ptr()).unwrap_or_else(|| *sys::env::environ() as *const _);
  
@@ -806,7 +738,7 @@
 +            #[cfg(not(any(target_os = "nto", target_os = "qnx", target_os = "aros")))]
              let spawn_fn = libc::posix_spawnp;
 +            #[cfg(target_os = "aros")]
-+            let spawn_fn = if aros_program.is_some() { libc::posix_spawn } else { libc::posix_spawnp };
++            let spawn_fn = if aros_program.is_ok() { libc::posix_spawn } else { libc::posix_spawnp };
 +            #[cfg(target_os = "aros")]
 +            let program = aros_program.as_deref().unwrap_or(self.get_program_cstr());
 +            #[cfg(not(target_os = "aros"))]
@@ -814,7 +746,7 @@
              #[cfg(any(target_os = "nto", target_os = "qnx"))]
              let spawn_fn = retrying_libc_posix_spawnp;
  
-@@ -831,7 +862,7 @@
+@@ -831,7 +856,7 @@
  
              let spawn_res = spawn_fn(
                  &mut p.pid,
@@ -823,7 +755,18 @@
                  file_actions.0.get(),
                  attrs.0.get(),
                  self.get_argv().as_ptr() as *const _,
-@@ -846,6 +877,40 @@
+@@ -841,11 +866,51 @@
+             #[cfg(any(target_os = "nto", target_os = "qnx"))]
+             let spawn_res = spawn_res?;
+ 
++            // A file without the E bit in the changed PATH outranks a miss
++            // in the Shell path and C:, as in posixc's own search.
++            #[cfg(target_os = "aros")]
++            let spawn_res =
++                if spawn_res == libc::ENOENT && aros_program == Err(true) { libc::EACCES } else { spawn_res };
++
+             cvt_nz(spawn_res)?;
+             Ok(Some(p))
          }
      }
  
@@ -864,7 +807,7 @@
      #[cfg(target_os = "linux")]
      fn send_pidfd(&self, sock: &crate::sys::net::Socket) {
          use libc::{CMSG_DATA, CMSG_FIRSTHDR, CMSG_LEN, CMSG_SPACE, SCM_RIGHTS, SOL_SOCKET};
-@@ -957,6 +1022,51 @@
+@@ -957,6 +1022,61 @@
      }
  }
  
@@ -876,27 +819,37 @@
 +}
 +
 +/// Finds `program` in the PATH of the child's environment as posixc.library's
-+/// posix_spawnp() searches its caller's: entries separated by ',' or ':', an
-+/// empty entry meaning the current directory, the first regular file with an
-+/// execute bit winning. A file found without one gives EACCES, none ENOENT.
++/// posix_spawnp() searches its caller's: AROS paths separated by ';', an
++/// empty entry meaning the current directory, the first regular file with
++/// the E protection bit winning. Without a match, `Err(true)` says a file
++/// was skipped for want of the E bit.
 +#[cfg(target_os = "aros")]
 +fn aros_search_path(
 +    program: &crate::ffi::CStr,
 +    envp: Option<&CStringArray>,
-+) -> io::Result<crate::ffi::CString> {
-+    // posixc.library's default when there is no PATH.
-+    const DEFAULT_PATH: &[u8] = b":/bin:/usr/bin";
-+
-+    let path = envp
-+        .and_then(|env| env.iter().find_map(|entry| entry.to_bytes().strip_prefix(b"PATH=")))
-+        .unwrap_or(DEFAULT_PATH);
++) -> Result<crate::ffi::CString, bool> {
++    fn join(dir: &[u8], name: &[u8]) -> Vec<u8> {
++        let mut joined = dir.to_vec();
++        if !dir.is_empty() && !dir.ends_with(b":") && !dir.ends_with(b"/") {
++            joined.push(b'/');
++        }
++        joined.extend_from_slice(name);
++        joined
++    }
++    let Some(path) =
++        envp.and_then(|env| env.iter().find_map(|entry| entry.to_bytes().strip_prefix(b"PATH=")))
++    else {
++        return Err(false);
++    };
 +    let mut found_noexec = false;
-+    for entry in path.split(|&b| b == b',' || b == b':') {
-+        let dir: &[u8] = if entry.is_empty() { b"." } else { entry };
-+        let mut candidate = Vec::with_capacity(dir.len() + program.to_bytes().len() + 2);
-+        candidate.extend_from_slice(dir);
-+        candidate.push(b'/');
-+        candidate.extend_from_slice(program.to_bytes());
++    for dir in path.split(|&b| b == b';') {
++        let mut candidate = join(dir, program.to_bytes());
++        // By full name, so that a directory change for the child does not
++        // move a relative entry, which names the caller's directory.
++        if !candidate.contains(&b':') {
++            let Ok(cwd) = crate::env::current_dir() else { continue };
++            candidate = join(cwd.as_os_str().as_encoded_bytes(), &candidate);
++        }
 +        let Ok(candidate) = crate::ffi::CString::new(candidate) else { continue };
 +        let mut st: libc::stat = unsafe { mem::zeroed() };
 +        if unsafe { libc::stat(candidate.as_ptr(), &mut st) } != 0
@@ -910,13 +863,13 @@
 +        }
 +        return Ok(candidate);
 +    }
-+    Err(Error::from_raw_os_error(if found_noexec { libc::EACCES } else { libc::ENOENT }))
++    Err(found_noexec)
 +}
 +
  ////////////////////////////////////////////////////////////////////////////////
  // Processes
  ////////////////////////////////////////////////////////////////////////////////
-@@ -1199,8 +1309,10 @@
+@@ -1199,8 +1319,10 @@
          #[cfg(not(target_os = "l4re"))]
          libc::SIGPROF => " (SIGPROF)",
          #[cfg(not(any(target_os = "l4re", target_os = "rtems")))]
@@ -1006,7 +959,7 @@
          // pub(crate) use hermit_abi::*;
 --- a/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
 +++ b/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
-@@ -0,0 +1,1167 @@
+@@ -0,0 +1,1191 @@
 +//! Bindings for the AROS C library (posixc.library / stdc.library) and
 +//! pthread.library, as shipped in the AROS SDK.
 +//!
@@ -1382,6 +1335,10 @@
 +pub const POLLERR: c_short = 0x8;
 +pub const POLLHUP: c_short = 0x10;
 +pub const POLLNVAL: c_short = 0x20;
++pub const POLLRDNORM: c_short = 0x40;
++pub const POLLRDBAND: c_short = 0x80;
++pub const POLLWRNORM: c_short = 0x100;
++pub const POLLWRBAND: c_short = 0x200;
 +
 +// The following values were generated from the SDK headers with the
 +// x86_64-aros cross compiler (see tools/crosstools/rust/libcprobe in the
@@ -1997,7 +1954,6 @@
 +}
 +
 +aros_unavailable! {
-+    pub fn poll(fds: *mut crate::pollfd, nfds: nfds_t, timeout: c_int) -> c_int;
 +    pub fn fork() -> crate::pid_t;
 +    pub fn mkfifo(path: *const c_char, mode: mode_t) -> c_int;
 +    pub fn lchown(path: *const c_char, uid: crate::uid_t, gid: crate::gid_t) -> c_int;
@@ -2031,8 +1987,6 @@
 +}
 +
 +unsafe extern "C" {
-+    #[link_name = "aros_rs_socket_wait_writable"]
-+    pub fn aros_socket_wait_writable(fd: c_int, timeout_ms: c_int) -> c_int;
 +    #[link_name = "aros_rs_bind"]
 +    pub fn bind(socket: c_int, address: *const sockaddr, address_len: socklen_t) -> c_int;
 +    #[link_name = "aros_rs_recvfrom"]
@@ -2089,6 +2043,29 @@
 +pub const POSIX_SPAWN_SETSCHEDPARAM: c_int = 0x10;
 +pub const POSIX_SPAWN_SETSCHEDULER: c_int = 0x20;
 +pub const POSIX_SPAWN_SETSID: c_int = 0x80;
++
++// Readiness and descriptor creation (poll.h, sys/eventfd.h, sys/pidfd.h,
++// unistd.h). poll() covers files, pipes, sockets, eventfds and pidfds; a
++// pidfd is readable once waitpid(WNOHANG) on its child would succeed.
++pub type eventfd_t = u64;
++pub const EFD_SEMAPHORE: c_int = 0x1;
++pub const EFD_CLOEXEC: c_int = O_CLOEXEC;
++pub const EFD_NONBLOCK: c_int = O_NONBLOCK;
++pub const PIDFD_NONBLOCK: c_uint = O_NONBLOCK as c_uint;
++
++extern "C" {
++    pub fn ppoll(
++        fds: *mut crate::pollfd,
++        nfds: nfds_t,
++        timeout: *const crate::timespec,
++        sigmask: *const crate::sigset_t,
++    ) -> c_int;
++    pub fn pipe2(fds: *mut c_int, flags: c_int) -> c_int;
++    pub fn eventfd(initval: c_uint, flags: c_int) -> c_int;
++    pub fn eventfd_read(fd: c_int, value: *mut eventfd_t) -> c_int;
++    pub fn eventfd_write(fd: c_int, value: eventfd_t) -> c_int;
++    pub fn pidfd_open(pid: crate::pid_t, flags: c_uint) -> c_int;
++}
 +
 +extern "C" {
 +    pub fn posix_spawn(
@@ -2489,15 +2466,7 @@
      pub fn recv(socket: c_int, buf: *mut c_void, len: size_t, flags: c_int) -> ssize_t;
      #[cfg_attr(
          all(target_os = "macos", target_arch = "x86"),
-@@ -1579,6 +1631,7 @@
-         all(target_os = "macos", target_arch = "x86"),
-         link_name = "poll$UNIX2003"
-     )]
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_poll")]
-     pub fn poll(fds: *mut pollfd, nfds: nfds_t, timeout: c_int) -> c_int;
-     #[cfg_attr(
-         all(target_os = "macos", target_arch = "x86_64"),
-@@ -1634,6 +1687,7 @@
+@@ -1634,6 +1686,7 @@
      #[cfg_attr(target_os = "solaris", link_name = "__sysconf_xpg7")]
      pub fn sysconf(name: c_int) -> c_long;
  
@@ -2505,7 +2474,7 @@
      pub fn mkfifo(path: *const c_char, mode: mode_t) -> c_int;
  
      #[cfg_attr(gnu_file_offset_bits64, link_name = "fseeko64")]
-@@ -2122,6 +2176,7 @@
+@@ -2122,6 +2175,7 @@
      pub fn getline(lineptr: *mut *mut c_char, n: *mut size_t, stream: *mut FILE) -> ssize_t;
  
      #[cfg_attr(gnu_file_offset_bits64, link_name = "lockf64")]
@@ -2513,7 +2482,7 @@
      pub fn lockf(fd: c_int, cmd: c_int, len: off_t) -> c_int;
  
  }
-@@ -2496,6 +2551,9 @@
+@@ -2496,6 +2550,9 @@
      } else if #[cfg(target_os = "haiku")] {
          mod haiku;
          pub use self::haiku::*;

@@ -90,21 +90,18 @@ requires a matching AROSTCP provider and POSIX descriptor dispatcher, described
 in the PomAROS core's native socket tests. Linking
 against an SDK alone does not install or qualify those runtime components.
 
-Socket duplication and nonblocking mode use AROS operations. Connection timeout
-uses single-socket native readiness followed by `SO_ERROR`, without depending
-on Linux poll event semantics. IPv4 multicast TTL/loop options use the native
-one-byte payload. Unsupported socketpair and message/ancillary transport report
-explicit errors. Socket-only batch poll uses native operation 17 with a single
-wait context and deadline; POSIX files, DOS pipes and legacy owners return
-EOPNOTSUPP. The stack knows three readiness kinds (IN, PRI, OUT); the adapter
-maps the POSIX band events onto them as BSD sockets do: `POLLRDNORM` is IN,
-`POLLRDBAND` is PRI, `POLLWRNORM` is `POLLOUT` itself, and `POLLWRBAND` is never
-reported. A set that asks for band events reaches the stack as a translated
-copy, so the caller's `events` stay as given and `revents` holds only what was
-asked. General POSIX readiness and pipe wakers remain unsupported. See
-the PomAROS core's native poll tests for the exact
-ERR/HUP/invalid-fd and concurrent-close contract. Native `dup2` replacement
+Socket duplication and nonblocking mode use AROS operations. IPv4 multicast
+TTL/loop options use the native one-byte payload. Unsupported socketpair and
+message/ancillary transport report explicit errors. Native `dup2` replacement
 and enabled `SO_LINGER` are outside the owned socket contract.
+
+Readiness is posixc's: libc binds `poll()`, `ppoll()`, `pipe2()`, `eventfd()`
+and `pidfd_open()` directly, with the values of the SDK headers (`POLLRDNORM`
+0x40, `POLLRDBAND` 0x80, `POLLWRNORM` 0x100, `POLLWRBAND` 0x200). One call
+waits on any mix of sockets, pipes, files, consoles, event counters and
+pidfds through fd.library's common wait; a regular file is always ready.
+Connection timeout polls the socket for `POLLOUT`, then reads `SO_ERROR`.
+`poll-probe.rs` checks sockets and pipes in one wait on a running AROS.
 
 ## Processes
 
@@ -113,17 +110,21 @@ and enabled `SO_LINGER` are outside the owned socket contract.
 to it. The child gets its stdio through dup2 file actions, its directory
 through `posix_spawn_file_actions_addchdir_np()` and its environment as
 `envp`; the child closes `FD_CLOEXEC` descriptors before it loads the program.
-`posix_spawnp()` searches the caller's `PATH`; when `Command` changes `PATH`,
-std searches the new one itself with the same rules (entries separated by `,`
-or `:`, a regular file with an execute bit) and calls `posix_spawn()`.
+`posix_spawnp()` searches the caller's `PATH`, then the program's Shell path,
+then `C:`. `PATH` holds AROS paths separated by `;` (`SYS:Tools;Work:bin`),
+which is also what `env::split_paths` and `env::join_paths` use; an empty entry
+is the current directory. When `Command` changes `PATH`, std searches the new
+one itself by the same rules (relative entries against the caller's directory,
+directories and files without the E bit skipped) and starts the match with
+`posix_spawn()`; with no match it hands the bare name to `posix_spawnp()` for
+the Shell path and `C:`, and reports `EACCES` rather than `ENOENT` if the
+changed `PATH` held the name without the E bit.
 `wait`/`try_wait` use `waitpid()` from any thread; `Child::kill` sends the AROS
 break, which the child may ignore. `pre_exec`, `uid`/`gid`/`groups`,
 `process_group`, `setsid` and `chroot` fail with `ErrorKind::Unsupported` and
-a message naming the reason. `Stdio::null()` opens `NIL:`. Without `pipe2()`,
-std creates a pipe and sets its close-on-exec flag under the write side of a
-lock that spawns hold for reading, so a concurrent spawn never inherits it;
-pipes made by other code (C, rustix) are not covered. `output()` reads
-stderr on a helper thread until `poll()` covers pipes. The probe and its
+a message naming the reason. `Stdio::null()` opens `NIL:`. Pipes are made
+with `pipe2(O_CLOEXEC)`, so a concurrent spawn never inherits them, and
+`output()` reads stdout and stderr with `poll()`, as on Linux. The probe and its
 results are in [`tests/process-spawn`](../tests/process-spawn/README.md).
 
 The `ABI/network-abi.py` gate compares the actual SDK and produced Rust libc
@@ -191,8 +192,8 @@ direct libc dependency. It checks the native ELF format, unresolved symbols,
 absence of allocated GOT relocations and unchanged input identities. Its
 runtime probe expects the arguments `alpha beta`; success requires its marker
 and a clean supervised return. It validates argc/argv, native UDP/options,
-application libc calls, a real empty native poll and explicit EOPNOTSUPP for
-regular-file poll. `poll-probe.rs` adds actual socket batch readiness diagnostics.
+application libc calls, a real empty native poll and a regular file that
+polls ready. `poll-probe.rs` adds sockets and pipes in one wait.
 It requires and prints the actual POSIX runtime revision. Its trace and panic
 messages use the native serial debug path independently of redirected logs.
 It also verifies `F_DUPFD`/`F_DUPFD_CLOEXEC` flags and minimum descriptor numbers,

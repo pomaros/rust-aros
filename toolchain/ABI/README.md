@@ -19,13 +19,15 @@ outside all three input trees. The tool records commands, diagnostics, generated
 C/Rust sources, objects, extracted bytes, and a JSON comparison. It fingerprints
 the consumed SDK headers and std/tool inputs and verifies them after compilation.
 
-The poll native contract header is copied from the source tree (or
+The bsdsocket native contract header is copied from the source tree (or
 `--native-header`) into private output, allowing an ABI check before SDK
-installation without modifying shared headers.
+installation without modifying shared headers. Readiness records come from the
+SDK's own `poll.h`, `sys/eventfd.h` and `sys/pidfd.h`.
 
 The records cover sizes, alignment, member offsets and member sizes for socket
 addresses, resolver records, scatter/gather messages, ancillary message headers,
-linger, timeout and pollfd records, plus nfds_t/short widths, poll event bits,
+linger, timeout and pollfd records, plus nfds_t/eventfd_t widths, poll event
+and band bits, `EFD_*`, `PIDFD_NONBLOCK`, `O_NONBLOCK`/`O_CLOEXEC`, `EAGAIN`,
 socket options, protocol identifiers and ioctl
 values. `MSG_NOSIGNAL` is an optional capability: absence in both SDK and Rust is
 reported as unsupported. A Rust value with no native counterpart fails.

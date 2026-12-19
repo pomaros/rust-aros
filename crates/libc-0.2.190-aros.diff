@@ -34,7 +34,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/unix/aros/mod.rs b/src/unix/aros/mod.rs
 --- a/src/unix/aros/mod.rs	1970-01-01 01:00:00
 +++ b/src/unix/aros/mod.rs	2026-10-25 03:47:15
-@@ -0,0 +1,1377 @@
+@@ -0,0 +1,1395 @@
 +//! Bindings for the AROS C library (posixc.library / stdc.library) and
 +//! pthread.library, as shipped in the AROS SDK.
 +//!
@@ -409,6 +409,10 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +pub const POLLERR: c_short = 0x8;
 +pub const POLLHUP: c_short = 0x10;
 +pub const POLLNVAL: c_short = 0x20;
++pub const POLLRDNORM: c_short = 0x40;
++pub const POLLRDBAND: c_short = 0x80;
++pub const POLLWRNORM: c_short = 0x100;
++pub const POLLWRBAND: c_short = 0x200;
 +
 +// The following values were generated from the SDK headers with the
 +// x86_64-aros cross compiler (see tools/crosstools/rust/libcprobe in the
@@ -1024,7 +1028,6 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +}
 +
 +aros_unavailable! {
-+    pub fn poll(fds: *mut crate::pollfd, nfds: nfds_t, timeout: c_int) -> c_int;
 +    pub fn fork() -> crate::pid_t;
 +    pub fn mkfifo(path: *const c_char, mode: mode_t) -> c_int;
 +    pub fn lchown(path: *const c_char, uid: crate::uid_t, gid: crate::gid_t) -> c_int;
@@ -1058,8 +1061,6 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +}
 +
 +unsafe extern "C" {
-+    #[link_name = "aros_rs_socket_wait_writable"]
-+    pub fn aros_socket_wait_writable(fd: c_int, timeout_ms: c_int) -> c_int;
 +    #[link_name = "aros_rs_bind"]
 +    pub fn bind(socket: c_int, address: *const sockaddr, address_len: socklen_t) -> c_int;
 +    #[link_name = "aros_rs_recvfrom"]
@@ -1190,12 +1191,6 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +pub const UTIME_OMIT: c_long = (1 << 30) - 2;
 +pub const IP_RECVTOS: c_int = 68;
 +pub const IPV6_RECVTCLASS: c_int = 57;
-+// poll() band events, BSD values; the platform adapter maps them onto the
-+// stack's IN, PRI and OUT readiness kinds.
-+pub const POLLRDNORM: c_short = 0x40;
-+pub const POLLRDBAND: c_short = 0x80;
-+pub const POLLWRNORM: c_short = 0x4;
-+pub const POLLWRBAND: c_short = 0x100;
 +// termios.h output delays, line control, and sys/ioctl.h TIOCSWINSZ.
 +pub const NLDLY: tcflag_t = 0o200;
 +pub const NL0: tcflag_t = 0;
@@ -1327,6 +1322,29 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +pub const POSIX_SPAWN_SETSCHEDPARAM: c_int = 0x10;
 +pub const POSIX_SPAWN_SETSCHEDULER: c_int = 0x20;
 +pub const POSIX_SPAWN_SETSID: c_int = 0x80;
++
++// Readiness and descriptor creation (poll.h, sys/eventfd.h, sys/pidfd.h,
++// unistd.h). poll() covers files, pipes, sockets, eventfds and pidfds; a
++// pidfd is readable once waitpid(WNOHANG) on its child would succeed.
++pub type eventfd_t = u64;
++pub const EFD_SEMAPHORE: c_int = 0x1;
++pub const EFD_CLOEXEC: c_int = O_CLOEXEC;
++pub const EFD_NONBLOCK: c_int = O_NONBLOCK;
++pub const PIDFD_NONBLOCK: c_uint = O_NONBLOCK as c_uint;
++
++extern "C" {
++    pub fn ppoll(
++        fds: *mut crate::pollfd,
++        nfds: nfds_t,
++        timeout: *const crate::timespec,
++        sigmask: *const crate::sigset_t,
++    ) -> c_int;
++    pub fn pipe2(fds: *mut c_int, flags: c_int) -> c_int;
++    pub fn eventfd(initval: c_uint, flags: c_int) -> c_int;
++    pub fn eventfd_read(fd: c_int, value: *mut eventfd_t) -> c_int;
++    pub fn eventfd_write(fd: c_int, value: eventfd_t) -> c_int;
++    pub fn pidfd_open(pid: crate::pid_t, flags: c_uint) -> c_int;
++}
 +
 +extern "C" {
 +    pub fn posix_spawn(
@@ -1732,15 +1750,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn recv(socket: c_int, buf: *mut c_void, len: size_t, flags: c_int) -> ssize_t;
      #[cfg_attr(
          all(target_os = "macos", target_arch = "x86"),
-@@ -1638,6 +1695,7 @@
-         all(target_os = "macos", target_arch = "x86"),
-         link_name = "poll$UNIX2003"
-     )]
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_poll")]
-     pub fn poll(fds: *mut pollfd, nfds: nfds_t, timeout: c_int) -> c_int;
-     #[cfg_attr(
-         all(target_os = "macos", target_arch = "x86_64"),
-@@ -1695,6 +1753,7 @@
+@@ -1695,6 +1752,7 @@
      #[cfg_attr(target_os = "solaris", link_name = "__sysconf_xpg7")]
      pub fn sysconf(name: c_int) -> c_long;
  
@@ -1748,7 +1758,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn mkfifo(path: *const c_char, mode: mode_t) -> c_int;
  
      #[cfg_attr(gnu_file_offset_bits64, link_name = "fseeko64")]
-@@ -2191,6 +2250,7 @@
+@@ -2191,6 +2249,7 @@
      pub fn getline(lineptr: *mut *mut c_char, n: *mut size_t, stream: *mut FILE) -> ssize_t;
  
      #[cfg_attr(gnu_file_offset_bits64, link_name = "lockf64")]
@@ -1756,7 +1766,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn lockf(fd: c_int, cmd: c_int, len: off_t) -> c_int;
  
  }
-@@ -2541,6 +2601,9 @@
+@@ -2541,6 +2600,9 @@
      } else if #[cfg(target_os = "haiku")] {
          mod haiku;
          pub use self::haiku::*;
