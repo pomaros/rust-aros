@@ -24,6 +24,19 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  
 -#endif  // OPENSSL_AARCH64 && OPENSSL_LINUX && !OPENSSL_STATIC_ARMCAP
 +#endif  // OPENSSL_AARCH64 && (OPENSSL_LINUX || __AROS__) && !OPENSSL_STATIC_ARMCAP
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/aws-lc/crypto/rand_extra/internal.h b/aws-lc/crypto/rand_extra/internal.h
+--- a/aws-lc/crypto/rand_extra/internal.h	2026-12-19 19:20:03
++++ b/aws-lc/crypto/rand_extra/internal.h	2026-12-19 19:20:03
+@@ -13,7 +13,9 @@
+ #elif defined(OPENSSL_MACOS) || defined(OPENSSL_OPENBSD) || \
+     defined(OPENSSL_FREEBSD)  || defined(OPENSSL_NETBSD) || \
+     defined(OPENSSL_SOLARIS) || defined(OPENSSL_WASM) || \
++    defined(__AROS__) || \
+     (defined(OPENSSL_LINUX) && !defined(HAVE_LINUX_RANDOM_H))
++// AROS has getentropy() in its C library and no /dev/urandom.
+ #define OPENSSL_RAND_GETENTROPY
+ // OPENSSL_APPLE is always defined when OPENSSL_MACOS is defined, so this
+ // branch must come after the OPENSSL_MACOS branch above.
 --- a/aws-lc/third_party/s2n-bignum/s2n-bignum-to-be-imported/arm/aes/aes-xts-enc.S
 +++ b/aws-lc/third_party/s2n-bignum/s2n-bignum-to-be-imported/arm/aes/aes-xts-enc.S
 @@ -60,0 +61,3 @@
