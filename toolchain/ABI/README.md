@@ -52,6 +52,14 @@ collisions that ordinary lazy archive extraction could hide. It rejects Rust
 crate definitions of the unavailable C interfaces and, with `--binary FILE`,
 requires exactly one native provider for the probed application calls.
 
+`pthread_attr_t` is compared member by member, and so are the mutex, rwlock and
+once attribute records, `sched_param` and the size of `cpu_set_t`. For the
+objects Rust only reserves storage for (`pthread_mutex_t`, `pthread_cond_t`,
+`pthread_rwlock_t`, `sem_t`) the Rust declaration must be at least as large and
+as aligned as the native one. `pthread_attr_init()` clears the whole native
+record: a shorter Rust declaration lets it clear the caller's stack frame, and
+the first `thread::spawn` then returns to address 0.
+
 The native AArch64 declarations include `pthread_condattr_t.cond_clock` from
 `pthread.h`. Its attribute storage and field offsets must match the SDK; a
 smaller declaration would let native initialization overwrite the caller's

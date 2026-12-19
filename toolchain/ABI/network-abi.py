@@ -25,6 +25,12 @@ import sys
 LAYOUTS = {
     "stat": "st_dev st_ino st_mode st_nlink st_uid st_gid st_rdev st_size st_atime st_atime_nsec st_mtime st_mtime_nsec st_ctime st_ctime_nsec st_blksize st_blocks st_flags st_gen",
     "pthread_condattr_t": "pshared cond_clock",
+    "pthread_attr_t": "stackaddr stacksize detachstate param inheritsched contentionscope affinityset affinity",
+    "pthread_mutexattr_t": "pshared kind",
+    "pthread_rwlockattr_t": "pshared",
+    "pthread_once_t": "done started lock",
+    "sched_param": "sched_priority",
+    "cpu_set_t": "",
     "pollfd": "fd events revents",
     "sockaddr": "sa_len sa_family sa_data",
     "sockaddr_in": "sin_len sin_family sin_port sin_addr sin_zero",
@@ -49,6 +55,9 @@ FIONBIO FIONREAD FIOCLEX FIONCLEX EAI_SYSTEM CLOCK_REALTIME CLOCK_MONOTONIC
 POLLIN POLLPRI POLLOUT POLLERR POLLHUP POLLNVAL
 ENOSYS EINVAL EBADF EAFNOSUPPORT EOPNOTSUPP EWOULDBLOCK ECONNREFUSED
 """.split()
+# Objects the native library initializes in storage Rust only reserves: the
+# Rust declaration must be at least as large and as aligned as the native one.
+STORAGE = "pthread_mutex_t pthread_cond_t pthread_rwlock_t sem_t".split()
 TYPES = "c_int c_short c_long size_t socklen_t sa_family_t pid_t nfds_t clockid_t ino_t dev_t off_t time_t blkcnt_t blksize_t".split()
 # C uses nested timespec fields; Rust exposes the public record flattened.
 C_FIELDS = {("stat", "st_atime_nsec"): "st_atim.tv_nsec",
@@ -98,6 +107,9 @@ def records():
     # std also exposes a raw stat declaration independently of libc.
     values += [(group, "std."+name, c, r.replace("libc::stat", "std::os::aros::raw::stat"))
                for group, name, c, r in list(values) if name.startswith("stat.")]
+    for name in STORAGE:
+        values += [("storage", name + ".size", f"sizeof({name})", f"size_of::<libc::{name}>()"),
+                   ("storage", name + ".align", f"_Alignof({name})", f"align_of::<libc::{name}>()")]
     for name in CONSTANTS:
         values.append(("direct", name, name, f"libc::{name}"))
     for name in TYPES:
@@ -149,7 +161,8 @@ def main():
     entries = records()
     c = HEADER + "\n".join("#include <" + name + ">" for name in (
         "errno.h", "sys/types.h", "sys/socket.h", "sys/uio.h", "sys/time.h", "sys/ioctl.h",
-        "netinet/in.h", "netinet/tcp.h", "netdb.h", "bsdsocket/native.h", "pthread.h", "time.h", "sys/stat.h"))
+        "netinet/in.h", "netinet/tcp.h", "netdb.h", "bsdsocket/native.h", "pthread.h", "sched.h",
+        "semaphore.h", "time.h", "sys/stat.h"))
     for name in ("IN", "PRI", "OUT", "ERR", "HUP", "NVAL"):
         c += "\n#define POLL" + name + " AROS_POLL_" + name
     c += '\n__attribute__((used,section(".aros_abi")))\nconst unsigned long ABI[] = {\n'
@@ -254,10 +267,11 @@ macro_rules! field_size {
         rust_absent = entry[1] == "MSG_NOSIGNAL" and r == 2**64 - 1
         rows.append({"group": entry[0], "name": entry[1],
                      "native": None if absent else n, "rust": None if rust_absent else r,
-                     "equal": (absent and rust_absent) or (not absent and not rust_absent and n == r),
+                     "equal": (absent and rust_absent) or (not absent and not rust_absent and
+                                                           (r >= n if entry[0] == "storage" else n == r)),
                      **({"capability": "UNSUPPORTED"} if absent and rust_absent else {}),
                      **({"reason": "constant absent from native SDK"} if absent else {})})
-    direct = [r for r in rows if r["group"] == "direct" and not r["equal"]]
+    direct = [r for r in rows if r["group"] in ("direct", "storage") and not r["equal"]]
     bridge = [r for r in rows if r["group"] == "resolver_bridge" and not r["equal"]]
     if any(digest(Path(p)) != sha for p, sha in inputs.items()):
         raise RuntimeError("qualified std inputs changed during qualification")

@@ -787,7 +787,7 @@
          // pub(crate) use hermit_abi::*;
 --- a/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
 +++ b/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
-@@ -0,0 +1,1044 @@
+@@ -0,0 +1,1050 @@
 +//! Bindings for the AROS C library (posixc.library / stdc.library) and
 +//! pthread.library, as shipped in the AROS SDK.
 +//!
@@ -980,6 +980,10 @@
 +        pub sched_priority: c_int,
 +    }
 +
++    pub struct cpu_set_t {
++        __bits: [c_ulong; 16],
++    }
++
 +    pub struct pthread_attr_t {
 +        pub stackaddr: *mut c_void,
 +        pub stacksize: size_t,
@@ -987,6 +991,8 @@
 +        pub param: sched_param,
 +        pub inheritsched: c_int,
 +        pub contentionscope: c_int,
++        pub affinityset: c_int,
++        pub affinity: cpu_set_t,
 +    }
 +
 +    pub struct pthread_mutexattr_t {

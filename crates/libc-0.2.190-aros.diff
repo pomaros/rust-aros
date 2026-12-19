@@ -34,7 +34,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/unix/aros/mod.rs b/src/unix/aros/mod.rs
 --- a/src/unix/aros/mod.rs	1970-01-01 01:00:00
 +++ b/src/unix/aros/mod.rs	2026-10-25 03:47:15
-@@ -0,0 +1,1254 @@
+@@ -0,0 +1,1260 @@
 +//! Bindings for the AROS C library (posixc.library / stdc.library) and
 +//! pthread.library, as shipped in the AROS SDK.
 +//!
@@ -227,6 +227,10 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +        pub sched_priority: c_int,
 +    }
 +
++    pub struct cpu_set_t {
++        __bits: [c_ulong; 16],
++    }
++
 +    pub struct pthread_attr_t {
 +        pub stackaddr: *mut c_void,
 +        pub stacksize: size_t,
@@ -234,6 +238,8 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +        pub param: sched_param,
 +        pub inheritsched: c_int,
 +        pub contentionscope: c_int,
++        pub affinityset: c_int,
++        pub affinity: cpu_set_t,
 +    }
 +
 +    pub struct pthread_mutexattr_t {
