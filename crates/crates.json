@@ -86,6 +86,11 @@
   "version": "1.1.4",
   "sha256": "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190"
  },
+ "rustix-1.1.6": {
+  "name": "rustix",
+  "version": "1.1.6",
+  "sha256": "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+ },
  "serde-1.0.228": {
   "name": "serde",
   "version": "1.0.228",
