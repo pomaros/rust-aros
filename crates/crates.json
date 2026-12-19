@@ -76,6 +76,11 @@
   "version": "1.2.1",
   "sha256": "02bd0af71c67b473010cbbc60715ee815645a4dc942899111f494b4b737d6fda"
  },
+ "openssl-probe-0.2.1": {
+  "name": "openssl-probe",
+  "version": "0.2.1",
+  "sha256": "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
+ },
  "parking_lot_core-0.9.12": {
   "name": "parking_lot_core",
   "version": "0.9.12",
