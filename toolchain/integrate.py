@@ -173,7 +173,7 @@ def main():
         if Path(result[name]).resolve() != getattr(a, name).resolve():
             raise RuntimeError('native std output uses a different ' + name)
     target_lib = native / 'sysroot/lib/rustlib/aarch64-unknown-aros/lib'
-    for name, expected in result['precompiled_std'].items():
+    for name, expected in {**result['precompiled_std'], **result['precompiled_std_metadata']}.items():
         if digest(target_lib / name) != expected:
             raise RuntimeError('precompiled std changed: ' + name)
     for name in ('core', 'alloc', 'std', 'panic_abort', 'compiler_builtins', 'libc'):

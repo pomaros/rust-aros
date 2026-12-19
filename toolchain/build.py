@@ -168,6 +168,7 @@ def main():
     # Cargo's artifact layout is not an SDK interface. Consume its declared
     # target artifacts rather than assuming a release/deps directory.
     std_artifacts = {}
+    std_metadata = {}
     archives = []
     target_output = output / "target/aarch64-unknown-aros"
     for line in build_messages.splitlines():
@@ -185,11 +186,23 @@ def main():
                 if artifact.name in std_artifacts and std_artifacts[artifact.name] != artifact:
                     raise RuntimeError("ambiguous target std artifact: " + artifact.name)
                 std_artifacts[artifact.name] = artifact
+            if artifact.suffix == ".rmeta":
+                # Cargo builds rlibs with -Zembed-metadata=no: the rlib holds a
+                # stub and rustc reads the crate metadata from this file.
+                if artifact.name in std_metadata and std_metadata[artifact.name] != artifact:
+                    raise RuntimeError("ambiguous target std metadata: " + artifact.name)
+                std_metadata[artifact.name] = artifact
             if artifact.suffix == ".a" and message["target"]["name"] == "aros_integrated_std_probe":
                 archives.append(artifact)
     for required in ("core", "alloc", "std", "panic_abort", "compiler_builtins", "libc"):
         if sum(p.name.startswith("lib" + required + "-") for p in std_artifacts.values()) != 1:
             raise RuntimeError("expected exactly one target std artifact for " + required)
+    std_metadata = {name: path for name, path in std_metadata.items()
+                    if path.with_suffix(".rlib").name in std_artifacts}
+    for library in std_artifacts.values():
+        metadata = library.with_suffix(".rmeta")
+        if std_metadata.get(metadata.name) != metadata:
+            raise RuntimeError("target std rlib has no metadata beside it: " + library.name)
     if len(set(archives)) != 1:
         raise RuntimeError("expected exactly one target probe static archive")
     # Applications consume the same compiled std without rebuilding its sources.
@@ -197,12 +210,14 @@ def main():
     target_library = overlay / "lib/rustlib/aarch64-unknown-aros/lib"
     target_library.mkdir(parents=True)
     std_rlibs = sorted(std_artifacts.values())
-    for library in std_rlibs:
+    std_rmetas = sorted(std_metadata.values())
+    for library in std_rlibs + std_rmetas:
         shutil.copy2(library, target_library / library.name)
     archive = output / "std-probe.a"
     shutil.copyfile(archives[0], archive)
     result = {"build_jobs": args.jobs, "probe": args.probe, "probe_sha256": digest(probe_source),
               "precompiled_std": {p.name: digest(p) for p in std_rlibs},
+              "precompiled_std_metadata": {p.name: digest(p) for p in std_rmetas},
               "compiler_commit": COMMIT, "compiler_sha256": compiler_sha256,
               "target_sha256": digest(target), "std_patch_sha256": digest(HERE / "rust-src-aros.diff"),
               "archive_sha256": digest(archive), "std_compile": "PASS", "native_runtime": "UNTESTED"}

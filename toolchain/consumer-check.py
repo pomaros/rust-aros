@@ -71,9 +71,9 @@ def main():
     if digest(compiler) != result['compiler_sha256']:
         parser.error('the official compiler does not match the produced std')
     target_lib = build / 'sysroot/lib/rustlib/aarch64-unknown-aros/lib'
-    for name, expected in result['precompiled_std'].items():
+    for name, expected in {**result['precompiled_std'], **result['precompiled_std_metadata']}.items():
         if digest(target_lib / name) != expected:
-            parser.error('installed std rlib changed: ' + name)
+            parser.error('installed std library changed: ' + name)
     archive = build / 'libaros_rs_platform.a'
     if digest(archive) != result['native_adapter_archive_sha256']:
         parser.error('native platform archive changed')

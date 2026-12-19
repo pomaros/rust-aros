@@ -153,6 +153,9 @@ def main():
     wrapper, target = build / "rustc", build / "aarch64-unknown-aros.json"
     output.mkdir(parents=True)
     inputs = {str(p): digest(p) for p in (core, std, libc, wrapper, target, build / "result.json")}
+    # Rlibs built without embedded metadata are read through their .rmeta.
+    inputs.update({str(p): digest(p) for p in (x.with_suffix(".rmeta") for x in (core, std, libc))
+                   if p.is_file()})
     native_header = args.native_header.resolve()
     inputs[str(native_header)] = digest(native_header)
     private_include = output / "include/bsdsocket"
@@ -205,6 +208,11 @@ macro_rules! field_size {
                  "--extern", "core=" + str(core), "--extern", "libc=" + str(libc),
                  "--extern", "std=" + str(std),
                  "-Ldependency=" + str(deps), "-Ldependency=" + str(libc.parent)]
+    # An rlib built with -Zembed-metadata=no only names its metadata; rustc
+    # reads the crate from the .rmeta passed for the same extern.
+    for name, rlib in (("core", core), ("libc", libc), ("std", std)):
+        if rlib.with_suffix(".rmeta").is_file():
+            rustflags += ["--extern", name + "=" + str(rlib.with_suffix(".rmeta"))]
     # Probe optional capability by compilation against the actual rlib. A missing
     # Rust constant and a missing native constant means unsupported on both sides.
     optional = output / "optional.rs"
