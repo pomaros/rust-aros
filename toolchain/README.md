@@ -103,10 +103,28 @@ reported. A set that asks for band events reaches the stack as a translated
 copy, so the caller's `events` stay as given and `revents` holds only what was
 asked. General POSIX readiness and pipe wakers remain unsupported. See
 the PomAROS core's native poll tests for the exact
-ERR/HUP/invalid-fd and concurrent-close contract. Process execution retains its
-unsupported implementation. `FD_CLOEXEC` is stored metadata; an execution backend
-must consume it before inheritance can be qualified. Native `dup2` replacement
+ERR/HUP/invalid-fd and concurrent-close contract. Native `dup2` replacement
 and enabled `SO_LINGER` are outside the owned socket contract.
+
+## Processes
+
+`std::process::Command` starts every child with posixc.library's
+`posix_spawn()`/`posix_spawnp()`; AROS has no `fork()`, so nothing falls back
+to it. The child gets its stdio through dup2 file actions, its directory
+through `posix_spawn_file_actions_addchdir_np()` and its environment as
+`envp`; the child closes `FD_CLOEXEC` descriptors before it loads the program.
+`posix_spawnp()` searches the caller's `PATH`; when `Command` changes `PATH`,
+std searches the new one itself with the same rules (entries separated by `,`
+or `:`, a regular file with an execute bit) and calls `posix_spawn()`.
+`wait`/`try_wait` use `waitpid()` from any thread; `Child::kill` sends the AROS
+break, which the child may ignore. `pre_exec`, `uid`/`gid`/`groups`,
+`process_group`, `setsid` and `chroot` fail with `ErrorKind::Unsupported` and
+a message naming the reason. `Stdio::null()` opens `NIL:`. Without `pipe2()`,
+std creates a pipe and sets its close-on-exec flag under the write side of a
+lock that spawns hold for reading, so a concurrent spawn never inherits it;
+pipes made by other code (C, rustix) are not covered. `output()` reads
+stderr on a helper thread until `poll()` covers pipes. The probe and its
+results are in [`tests/process-spawn`](../tests/process-spawn/README.md).
 
 The `ABI/network-abi.py` gate compares the actual SDK and produced Rust libc
 objects, including `stat`, std's independent raw `stat` declaration, metadata

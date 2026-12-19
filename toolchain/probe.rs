@@ -4,8 +4,8 @@
 use std::{fs, net::TcpStream, process::Command, thread};
 
 // This retains representative std paths in the archive/link probe. It is not
-// a runtime acceptance suite: runtime networking is unqualified and process
-// operations remain unsupported.
+// a runtime acceptance suite: runtime networking is unqualified, and the
+// process path (posix_spawn) is exercised by tests/process-spawn.
 #[no_mangle]
 pub extern "C" fn rust_std_probe() -> usize {
     let worker = thread::spawn(|| fs::read_dir("RAM:").map(|entries| entries.count()).unwrap_or(0));
