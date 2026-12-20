@@ -1,0 +1,31 @@
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/build.rs b/build.rs
+--- a/build.rs	2006-07-24 03:21:28
++++ b/build.rs	2026-12-20 06:31:20
+@@ -36,7 +36,13 @@
+         _ => false,
+     };
+ 
++    // AROS delivers no synchronous signals for faults (no SIGSEGV with a
++    // ucontext): wasm traps are caught by explicit checks there, which the
++    // configuration then selects by default (`signals_based_traps(false)`,
++    // no guard regions).
++    let aros = std::env::var("CARGO_CFG_TARGET_OS").unwrap() == "aros";
+     let has_native_signals = !miri
++        && !aros
+         && (supported_os || cfg!(feature = "custom-native-signals"))
+         && has_host_compiler_backend
+         && !is_buggy_s390x_qemu_emulation();
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/runtime/vm/sys/unix/unwind.rs b/src/runtime/vm/sys/unix/unwind.rs
+--- a/src/runtime/vm/sys/unix/unwind.rs	2006-07-24 03:21:28
++++ b/src/runtime/vm/sys/unix/unwind.rs	2026-12-20 06:31:20
+@@ -17,7 +17,9 @@
+     // to do nothing which won't break any tests it just means that
+     // runtime-generated backtraces won't have the same level of fidelity they
+     // do on other targets.
+-    target_arch = "arm" => {
++    // AROS links no unwinder (programs are built with panic=abort), so
++    // there is no frame registry to give the JIT code's unwind tables to.
++    any(target_arch = "arm", target_os = "aros") => {
+         unsafe extern "C" fn __register_frame(_: *const u8) {}
+         unsafe extern "C" fn __deregister_frame(_: *const u8) {}
+         unsafe extern "C" fn wasmtime_using_libunwind() -> bool {

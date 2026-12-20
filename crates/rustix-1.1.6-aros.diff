@@ -1,6 +1,6 @@
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/event/syscalls.rs b/src/backend/libc/event/syscalls.rs
 --- a/src/backend/libc/event/syscalls.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/event/syscalls.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/event/syscalls.rs	2026-12-20 06:34:01
 @@ -477,7 +477,7 @@
      unsafe { ret(c::port_send(borrowed_fd(port), events, userdata)) }
  }
@@ -12,7 +12,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      let errno = libc_errno::errno().0;
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/fs/dir.rs b/src/backend/libc/fs/dir.rs
 --- a/src/backend/libc/fs/dir.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/fs/dir.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/fs/dir.rs	2026-12-20 06:34:01
 @@ -23,6 +23,7 @@
      target_os = "vita",
      target_os = "wasi",
@@ -31,7 +31,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      }
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/fs/mod.rs b/src/backend/libc/fs/mod.rs
 --- a/src/backend/libc/fs/mod.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/fs/mod.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/fs/mod.rs	2026-12-20 06:34:01
 @@ -12,6 +12,7 @@
      target_os = "vita",
      target_os = "wasi"
@@ -42,7 +42,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  pub(crate) mod syscalls;
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/fs/syscalls.rs b/src/backend/libc/fs/syscalls.rs
 --- a/src/backend/libc/fs/syscalls.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/fs/syscalls.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/fs/syscalls.rs	2026-12-20 06:34:01
 @@ -48,6 +48,7 @@
      target_os = "vita",
      target_os = "wasi",
@@ -265,7 +265,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  pub(crate) fn ftruncate(fd: BorrowedFd<'_>, length: u64) -> io::Result<()> {
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/fs/types.rs b/src/backend/libc/fs/types.rs
 --- a/src/backend/libc/fs/types.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/fs/types.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/fs/types.rs	2026-12-20 06:34:01
 @@ -797,6 +797,7 @@
              target_os = "hurd",
              target_os = "wasi",
@@ -361,7 +361,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  /// `struct statvfs` for use with [`statvfs`] and [`fstatvfs`].
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/io/errno.rs b/src/backend/libc/io/errno.rs
 --- a/src/backend/libc/io/errno.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/io/errno.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/io/errno.rs	2026-12-20 06:34:01
 @@ -57,6 +57,7 @@
          target_os = "vita",
          target_os = "wasi",
@@ -748,7 +748,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/io/syscalls.rs b/src/backend/libc/io/syscalls.rs
 --- a/src/backend/libc/io/syscalls.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/io/syscalls.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/io/syscalls.rs	2026-12-20 06:34:01
 @@ -73,6 +73,10 @@
  
  #[cfg(not(any(target_os = "espidf", target_os = "horizon")))]
@@ -845,9 +845,100 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      }
  }
  
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/mm/types.rs b/src/backend/libc/mm/types.rs
+--- a/src/backend/libc/mm/types.rs	2006-07-24 03:21:28
++++ b/src/backend/libc/mm/types.rs	2026-12-20 06:34:01
+@@ -89,6 +89,7 @@
+             target_os = "hurd",
+             target_os = "nto",
+             target_os = "redox",
++            target_os = "aros",
+         )))]
+         const SHARED_VALIDATE = bitcast!(c::MAP_SHARED_VALIDATE);
+         /// `MAP_PRIVATE`
+@@ -103,6 +104,7 @@
+             target_os = "hurd",
+             target_os = "nto",
+             target_os = "redox",
++            target_os = "aros",
+         )))]
+         const DENYWRITE = bitcast!(c::MAP_DENYWRITE);
+         /// `MAP_FIXED`
+@@ -120,6 +122,7 @@
+             target_os = "hurd",
+             target_os = "nto",
+             target_os = "redox",
++            target_os = "aros",
+         )))]
+         const FIXED_NOREPLACE = bitcast!(c::MAP_FIXED_NOREPLACE);
+         /// `MAP_GROWSDOWN`
+@@ -132,6 +135,7 @@
+             target_os = "hurd",
+             target_os = "nto",
+             target_os = "redox",
++            target_os = "aros",
+         )))]
+         const GROWSDOWN = bitcast!(c::MAP_GROWSDOWN);
+         /// `MAP_HUGETLB`
+@@ -144,6 +148,7 @@
+             target_os = "hurd",
+             target_os = "nto",
+             target_os = "redox",
++            target_os = "aros",
+         )))]
+         const HUGETLB = bitcast!(c::MAP_HUGETLB);
+         /// `MAP_HUGE_2MB`
+@@ -159,6 +164,7 @@
+             target_os = "hurd",
+             target_os = "nto",
+             target_os = "redox",
++            target_os = "aros",
+         )))]
+         const HUGE_2MB = bitcast!(c::MAP_HUGE_2MB);
+         /// `MAP_HUGE_1GB`
+@@ -174,6 +180,7 @@
+             target_os = "hurd",
+             target_os = "nto",
+             target_os = "redox",
++            target_os = "aros",
+         )))]
+         const HUGE_1GB = bitcast!(c::MAP_HUGE_1GB);
+         /// `MAP_LOCKED`
+@@ -186,6 +193,7 @@
+             target_os = "hurd",
+             target_os = "nto",
+             target_os = "redox",
++            target_os = "aros",
+         )))]
+         const LOCKED = bitcast!(c::MAP_LOCKED);
+         /// `MAP_NOCORE`
+@@ -213,6 +221,7 @@
+             target_os = "hurd",
+             target_os = "nto",
+             target_os = "redox",
++            target_os = "aros",
+         )))]
+         const POPULATE = bitcast!(c::MAP_POPULATE);
+         /// `MAP_STACK`
+@@ -224,6 +233,7 @@
+             target_os = "haiku",
+             target_os = "hurd",
+             target_os = "redox",
++            target_os = "aros",
+         )))]
+         const STACK = bitcast!(c::MAP_STACK);
+         /// `MAP_PREFAULT_READ`
+@@ -246,6 +256,7 @@
+                 linux_kernel,
+                 any(target_arch = "mips", target_arch = "mips32r6", target_arch = "mips64", target_arch = "mips64r6"),
+             ),
++            target_os = "aros",
+         )))]
+         const SYNC = bitcast!(c::MAP_SYNC);
+         /// `MAP_UNINITIALIZED`
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/net/addr.rs b/src/backend/libc/net/addr.rs
 --- a/src/backend/libc/net/addr.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/net/addr.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/net/addr.rs	2026-12-20 06:34:01
 @@ -22,7 +22,7 @@
  #[doc(alias = "sockaddr_un")]
  pub struct SocketAddrUnix {
@@ -966,7 +1057,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
              target_os = "horizon",
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/net/ext.rs b/src/backend/libc/net/ext.rs
 --- a/src/backend/libc/net/ext.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/net/ext.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/net/ext.rs	2026-12-20 06:34:01
 @@ -80,6 +80,7 @@
  pub(crate) const fn sockaddr_in6_new(
      #[cfg(any(
@@ -985,7 +1076,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
              target_os = "haiku",
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/net/msghdr.rs b/src/backend/libc/net/msghdr.rs
 --- a/src/backend/libc/net/msghdr.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/net/msghdr.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/net/msghdr.rs	2026-12-20 06:34:01
 @@ -50,6 +50,7 @@
  /// Convert the value to a `socklen_t`.
  #[cfg(any(
@@ -1013,7 +1104,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      // platforms the `msghdr` struct in the libc crate contains private padding
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/net/read_sockaddr.rs b/src/backend/libc/net/read_sockaddr.rs
 --- a/src/backend/libc/net/read_sockaddr.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/net/read_sockaddr.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/net/read_sockaddr.rs	2026-12-20 06:34:01
 @@ -21,6 +21,7 @@
  pub(crate) struct sockaddr_header {
      #[cfg(any(
@@ -1064,7 +1155,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
              target_os = "haiku",
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/net/send_recv.rs b/src/backend/libc/net/send_recv.rs
 --- a/src/backend/libc/net/send_recv.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/net/send_recv.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/net/send_recv.rs	2026-12-20 06:34:01
 @@ -25,6 +25,7 @@
              target_os = "redox",
              target_os = "vita",
@@ -1091,7 +1182,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
          const OOB = bitcast!(c::MSG_OOB);
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/net/syscalls.rs b/src/backend/libc/net/syscalls.rs
 --- a/src/backend/libc/net/syscalls.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/net/syscalls.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/net/syscalls.rs	2026-12-20 06:34:01
 @@ -293,6 +293,10 @@
      target_os = "vita",
  )))]
@@ -1134,7 +1225,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/net/write_sockaddr.rs b/src/backend/libc/net/write_sockaddr.rs
 --- a/src/backend/libc/net/write_sockaddr.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/net/write_sockaddr.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/net/write_sockaddr.rs	2026-12-20 06:34:01
 @@ -9,6 +9,7 @@
      c::sockaddr_in {
          #[cfg(any(
@@ -1161,7 +1252,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
          target_os = "haiku",
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/pipe/types.rs b/src/backend/libc/pipe/types.rs
 --- a/src/backend/libc/pipe/types.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/pipe/types.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/pipe/types.rs	2026-12-20 06:34:01
 @@ -27,6 +27,7 @@
              target_os = "redox",
              target_os = "vita",
@@ -1172,7 +1263,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
          const NONBLOCK = bitcast!(c::O_NONBLOCK);
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/process/syscalls.rs b/src/backend/libc/process/syscalls.rs
 --- a/src/backend/libc/process/syscalls.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/process/syscalls.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/process/syscalls.rs	2026-12-20 06:34:01
 @@ -109,7 +109,7 @@
  #[must_use]
  pub(crate) fn getppid() -> Option<Pid> {
@@ -1397,7 +1488,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
          ))
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/process/types.rs b/src/backend/libc/process/types.rs
 --- a/src/backend/libc/process/types.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/process/types.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/process/types.rs	2026-12-20 06:34:01
 @@ -47,14 +47,17 @@
          target_os = "haiku",
          target_os = "nto",
@@ -1466,7 +1557,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/process/wait.rs b/src/backend/libc/process/wait.rs
 --- a/src/backend/libc/process/wait.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/process/wait.rs	2026-12-20 02:24:35
++++ b/src/backend/libc/process/wait.rs	2026-12-20 06:34:01
 @@ -5,7 +5,9 @@
  };
  
@@ -1486,16 +1577,8 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  pub(crate) use c::{WEXITED, WNOWAIT, WSTOPPED};
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/backend/libc/time/syscalls.rs b/src/backend/libc/time/syscalls.rs
 --- a/src/backend/libc/time/syscalls.rs	2006-07-24 03:21:28
-+++ b/src/backend/libc/time/syscalls.rs	2026-12-20 02:24:35
-@@ -56,6 +56,7 @@
- #[cfg(not(any(target_os = "redox", target_os = "wasi")))]
- #[inline]
- #[must_use]
-+#[cfg(not(target_os = "aros"))]
- pub(crate) fn clock_getres(id: ClockId) -> Timespec {
-     // Old 32-bit version: libc has `clock_getres` but it is not y2038 safe by
-     // default. But there may be a `__clock_getres64` we can use.
-@@ -265,6 +266,10 @@
++++ b/src/backend/libc/time/syscalls.rs	2026-12-20 06:34:01
+@@ -265,6 +265,10 @@
  )))]
  #[inline]
  pub(crate) fn clock_settime(id: ClockId, timespec: Timespec) -> io::Result<()> {
@@ -1506,7 +1589,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      // Old 32-bit version: libc has `clock_gettime` but it is not y2038 safe by
      // default. But there may be a `__clock_settime64` we can use.
      #[cfg(fix_y2038)]
-@@ -289,6 +294,8 @@
+@@ -289,6 +293,8 @@
              id as c::clockid_t,
              as_libc_timespec_ptr(&timespec),
          ))
@@ -1517,7 +1600,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/event/mod.rs b/src/event/mod.rs
 --- a/src/event/mod.rs	2006-07-24 03:21:28
-+++ b/src/event/mod.rs	2026-12-20 02:24:35
++++ b/src/event/mod.rs	2026-12-20 06:34:01
 @@ -11,7 +11,7 @@
  mod eventfd;
  #[cfg(bsd)]
@@ -1538,7 +1621,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  #[cfg(any(bsd, linux_kernel, windows, target_os = "wasi"))]
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/fs/abs.rs b/src/fs/abs.rs
 --- a/src/fs/abs.rs	2006-07-24 03:21:28
-+++ b/src/fs/abs.rs	2026-12-20 02:24:35
++++ b/src/fs/abs.rs	2026-12-20 06:34:01
 @@ -14,6 +14,7 @@
      target_os = "vita",
      target_os = "wasi",
@@ -1555,28 +1638,9 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  pub fn statfs<P: path::Arg>(path: P) -> io::Result<StatFs> {
      path.into_with_c_str(backend::fs::syscalls::statfs)
  }
-diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/fs/at.rs b/src/fs/at.rs
---- a/src/fs/at.rs	2006-07-24 03:21:28
-+++ b/src/fs/at.rs	2026-12-20 02:24:35
-@@ -52,6 +52,7 @@
-     target_os = "redox",
-     target_os = "vita"
- )))]
-+#[cfg(not(target_os = "aros"))]
- pub const UTIME_NOW: Nsecs = backend::c::UTIME_NOW as Nsecs;
- 
- /// `UTIME_OMIT` for use with [`utimensat`].
-@@ -63,6 +64,7 @@
-     target_os = "redox",
-     target_os = "vita"
- )))]
-+#[cfg(not(target_os = "aros"))]
- pub const UTIME_OMIT: Nsecs = backend::c::UTIME_OMIT as Nsecs;
- 
- /// `openat(dirfd, path, oflags, mode)`—Opens a file.
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/fs/fd.rs b/src/fs/fd.rs
 --- a/src/fs/fd.rs	2006-07-24 03:21:28
-+++ b/src/fs/fd.rs	2026-12-20 02:24:35
++++ b/src/fs/fd.rs	2026-12-20 06:34:01
 @@ -39,6 +39,7 @@
      target_os = "vita",
      target_os = "wasi",
@@ -1595,7 +1659,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  }
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/fs/mod.rs b/src/fs/mod.rs
 --- a/src/fs/mod.rs	2006-07-24 03:21:28
-+++ b/src/fs/mod.rs	2026-12-20 02:24:35
++++ b/src/fs/mod.rs	2026-12-20 06:34:01
 @@ -43,6 +43,7 @@
      target_os = "vita",
      target_os = "wasi"
@@ -1614,7 +1678,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  pub use memfd_create::memfd_create;
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/ioctl/mod.rs b/src/ioctl/mod.rs
 --- a/src/ioctl/mod.rs	2006-07-24 03:21:28
-+++ b/src/ioctl/mod.rs	2026-12-20 02:24:35
++++ b/src/ioctl/mod.rs	2026-12-20 06:34:01
 @@ -316,6 +316,7 @@
  // BSD, Haiku, Hurd, Redox, and Vita use `unsigned long`.
  #[cfg(any(
@@ -1625,7 +1689,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      target_os = "horizon",
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/maybe_polyfill/std/mod.rs b/src/maybe_polyfill/std/mod.rs
 --- a/src/maybe_polyfill/std/mod.rs	2006-07-24 03:21:28
-+++ b/src/maybe_polyfill/std/mod.rs	2026-12-20 02:24:35
++++ b/src/maybe_polyfill/std/mod.rs	2026-12-20 06:34:01
 @@ -27,6 +27,8 @@
          pub use std::os::unix::io::{
              AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd, RawFd,
@@ -1637,7 +1701,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      #[cfg(windows)]
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/net/types.rs b/src/net/types.rs
 --- a/src/net/types.rs	2006-07-24 03:21:28
-+++ b/src/net/types.rs	2026-12-20 02:24:35
++++ b/src/net/types.rs	2026-12-20 06:34:01
 @@ -123,6 +123,7 @@
          target_os = "redox",
          target_os = "vita",
@@ -1920,7 +1984,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      #[cfg(not(any(
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/path/arg.rs b/src/path/arg.rs
 --- a/src/path/arg.rs	2006-07-24 03:21:28
-+++ b/src/path/arg.rs	2026-12-20 02:24:35
++++ b/src/path/arg.rs	2026-12-20 06:34:01
 @@ -19,6 +19,8 @@
  use std::os::hermit::ext::ffi::{OsStrExt, OsStringExt};
  #[cfg(all(feature = "std", unix))]
@@ -1932,7 +1996,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  #[cfg(all(
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/path/dec_int.rs b/src/path/dec_int.rs
 --- a/src/path/dec_int.rs	2006-07-24 03:21:28
-+++ b/src/path/dec_int.rs	2026-12-20 02:24:35
++++ b/src/path/dec_int.rs	2026-12-20 06:34:01
 @@ -14,6 +14,8 @@
  use core::num::{NonZeroU8, NonZeroUsize};
  #[cfg(all(feature = "std", unix))]
@@ -1944,7 +2008,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      target_os = "wasi",
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/pid.rs b/src/pid.rs
 --- a/src/pid.rs	2006-07-24 03:21:28
-+++ b/src/pid.rs	2026-12-20 02:24:35
++++ b/src/pid.rs	2026-12-20 06:34:01
 @@ -2,10 +2,18 @@
  
  #![allow(unsafe_code)]
@@ -1976,7 +2040,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      /// Converts a `Pid` into a `NonZeroI32`.
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/pipe.rs b/src/pipe.rs
 --- a/src/pipe.rs	2006-07-24 03:21:28
-+++ b/src/pipe.rs	2026-12-20 02:24:35
++++ b/src/pipe.rs	2026-12-20 06:34:01
 @@ -43,7 +43,7 @@
      target_os = "vita",
      target_os = "wasi",
@@ -1988,7 +2052,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  ///
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/process/ioctl.rs b/src/process/ioctl.rs
 --- a/src/process/ioctl.rs	2006-07-24 03:21:28
-+++ b/src/process/ioctl.rs	2026-12-20 02:24:35
++++ b/src/process/ioctl.rs	2026-12-20 06:34:01
 @@ -22,17 +22,35 @@
  /// [FreeBSD]: https://man.freebsd.org/cgi/man.cgi?query=tty&sektion=4
  /// [NetBSD]: https://man.netbsd.org/tty.4
@@ -2045,7 +2109,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/process/mod.rs b/src/process/mod.rs
 --- a/src/process/mod.rs	2006-07-24 03:21:28
-+++ b/src/process/mod.rs	2026-12-20 02:24:35
++++ b/src/process/mod.rs	2026-12-20 06:34:01
 @@ -26,7 +26,7 @@
  mod ioctl;
  #[cfg(not(any(target_os = "espidf", target_os = "wasi")))]
@@ -2066,7 +2130,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  pub use pidfd_getfd::*;
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/process/pidfd.rs b/src/process/pidfd.rs
 --- a/src/process/pidfd.rs	2006-07-24 03:21:28
-+++ b/src/process/pidfd.rs	2026-12-20 02:24:35
++++ b/src/process/pidfd.rs	2026-12-20 06:34:01
 @@ -1,6 +1,9 @@
  use crate::fd::OwnedFd;
 -use crate::process::{Pid, Signal};
@@ -2088,7 +2152,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      backend::process::syscalls::pidfd_send_signal(pidfd.as_fd(), sig)
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/process/wait.rs b/src/process/wait.rs
 --- a/src/process/wait.rs	2006-07-24 03:21:28
-+++ b/src/process/wait.rs	2026-12-20 02:24:35
++++ b/src/process/wait.rs	2026-12-20 06:34:01
 @@ -34,6 +34,7 @@
          ///
          /// [`Signal::Cont`]: crate::process::Signal::Cont
@@ -2129,7 +2193,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  }
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/signal.rs b/src/signal.rs
 --- a/src/signal.rs	2006-07-24 03:21:28
-+++ b/src/signal.rs	2026-12-20 02:24:35
++++ b/src/signal.rs	2026-12-20 06:34:01
 @@ -108,6 +108,7 @@
              ),
          ),
@@ -2180,7 +2244,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
              #[cfg(any(
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/termios/ioctl.rs b/src/termios/ioctl.rs
 --- a/src/termios/ioctl.rs	2006-07-24 03:21:28
-+++ b/src/termios/ioctl.rs	2026-12-20 02:24:35
++++ b/src/termios/ioctl.rs	2026-12-20 06:34:01
 @@ -23,6 +23,7 @@
  /// [OpenBSD]: https://man.openbsd.org/tty.4
  #[cfg(not(any(
@@ -2199,7 +2263,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      target_os = "wasi"
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/termios/types.rs b/src/termios/types.rs
 --- a/src/termios/types.rs	2006-07-24 03:21:28
-+++ b/src/termios/types.rs	2026-12-20 02:24:56
++++ b/src/termios/types.rs	2026-12-20 06:34:01
 @@ -60,22 +60,44 @@
      ///
      /// On Linux and BSDs, this is the arbitrary integer speed value. On all
@@ -2661,14 +2725,3 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
              Self::VEOL2 => write!(f, "VEOL2"),
              #[cfg(any(solarish, target_os = "haiku", target_os = "nto"))]
              Self::VSWTCH => write!(f, "VSWTCH"),
-diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/time/clock.rs b/src/time/clock.rs
---- a/src/time/clock.rs	2006-07-24 03:21:28
-+++ b/src/time/clock.rs	2026-12-20 02:24:35
-@@ -27,6 +27,7 @@
- #[cfg(not(any(target_os = "redox", target_os = "wasi")))]
- #[inline]
- #[must_use]
-+#[cfg(not(target_os = "aros"))]
- pub fn clock_getres(id: ClockId) -> Timespec {
-     backend::time::syscalls::clock_getres(id)
- }
