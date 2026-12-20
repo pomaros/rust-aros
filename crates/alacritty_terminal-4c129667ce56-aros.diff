@@ -162,8 +162,8 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +
 +impl ShellUser {
 +    /// Look for shell, username and home dir in the respective environment variables before
-+    /// falling back on `passwd`. The shell is the AROS Shell unless `SHELL` names another:
-+    /// the C library's `passwd` entry has no AROS command for a shell.
++    /// falling back on `passwd`. The shell is the AmigaDOS user Shell unless `SHELL` names
++    /// another: posixc's `posix_spawnp()` runs it for the bare name `Shell`, which is no file.
 +    fn from_env() -> Result<Self> {
 +        let mut buf = [0; 1024];
 +        let pw = get_pw_entry(&mut buf);
@@ -184,7 +184,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +            },
 +        };
 +
-+        let shell = env::var("SHELL").unwrap_or_else(|_| "C:Shell".to_owned());
++        let shell = env::var("SHELL").unwrap_or_else(|_| "Shell".to_owned());
 +
 +        Ok(Self { user, home, shell })
 +    }
