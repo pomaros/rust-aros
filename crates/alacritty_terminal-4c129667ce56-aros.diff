@@ -1,6 +1,6 @@
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml	2026-10-25 03:05:48
-+++ b/Cargo.toml	2026-10-25 03:06:02
+--- a/Cargo.toml	2026-12-20 01:02:34
++++ b/Cargo.toml	2026-12-20 01:03:39
 @@ -4,11 +4,11 @@
  authors = ["Christian Duerr <contact@christianduerr.com>", "Joe Wilm <joe@jwilm.com>"]
  license = "Apache-2.0"
@@ -16,9 +16,463 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
  
  [features]
  default = ["serde"]
+@@ -30,6 +30,9 @@
+ [target.'cfg(unix)'.dependencies]
+ rustix-openpty = "0.2.0"
+ rustix = { version = "1.0.0", default-features = false, features = ["std"] }
++
++# AROS has no SIGCHLD: a pidfd reports the end of the shell.
++[target.'cfg(all(unix, not(target_os = "aros")))'.dependencies]
+ signal-hook = "0.4.3"
+ 
+ [target.'cfg(windows)'.dependencies]
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs	2026-12-20 01:02:34
++++ b/src/lib.rs	2026-12-20 01:03:39
+@@ -3,6 +3,9 @@
+ #![warn(rust_2018_idioms, future_incompatible)]
+ #![deny(clippy::all, clippy::if_not_else, clippy::enum_glob_use)]
+ #![cfg_attr(clippy, deny(warnings))]
++// std starts a process in a new session with CommandExt::setsid, the only
++// way to give it a controlling terminal without fork().
++#![cfg_attr(target_os = "aros", feature(process_setsid))]
+ 
+ pub mod event;
+ pub mod event_loop;
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/tty/aros.rs b/src/tty/aros.rs
+--- a/src/tty/aros.rs	1970-01-01 01:00:00
++++ b/src/tty/aros.rs	2026-12-20 01:03:23
+@@ -0,0 +1,404 @@
++//! TTY related functionality on AROS.
++//!
++//! The pseudo-terminal is a unit of the `PTY:` handler, opened with posixc's
++//! `posix_openpt()` family. Its default line discipline, the Amiga console
++//! towards the program and a UTF-8 xterm towards the terminal, serves both
++//! AmigaDOS programs (the Shell) and POSIX programs, which set their own
++//! termios modes.
++//!
++//! AROS has no `fork()`: the shell is started by `posix_spawn()` with
++//! `POSIX_SPAWN_SETSID` (`CommandExt::setsid`), which makes the slave on its
++//! descriptor 0 its console, as `setsid()` and `TIOCSCTTY` do in a forked
++//! child. AROS has no `SIGCHLD` either: the end of the shell is watched
++//! through a pidfd.
++
++use std::ffi::CStr;
++use std::fmt;
++use std::fs::File;
++use std::io::{Error, Result};
++use std::mem::{ManuallyDrop, MaybeUninit};
++use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
++use std::os::unix::process::CommandExt;
++use std::process::{Child, Command};
++use std::sync::Arc;
++use std::{env, ptr};
++
++use libc::{F_GETFL, F_SETFL, O_NONBLOCK, c_int, fcntl};
++use log::error;
++use polling::{Event, PollMode, Poller};
++use rustix_openpty::rustix::termios::Winsize;
++
++use crate::event::{OnResize, WindowSize};
++use crate::tty::{ChildEvent, EventedPty, EventedReadWrite, Options};
++
++// Interest in PTY read/writes.
++pub(crate) const PTY_READ_WRITE_TOKEN: usize = 0;
++
++// Interest in new child events.
++pub(crate) const PTY_CHILD_EVENT_TOKEN: usize = 1;
++
++macro_rules! die {
++    ($($arg:tt)*) => {{
++        error!($($arg)*);
++        std::process::exit(1);
++    }};
++}
++
++/// Signal mask of the thread that asks for a terminal.
++///
++/// It is not applied to the child: a program that `posix_spawn()` starts on
++/// AROS begins with an empty signal mask and every signal at its default
++/// action, whatever the mask of the spawning thread.
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub struct SignalMask(libc::sigset_t);
++
++impl SignalMask {
++    /// Capture the calling thread's current signal mask.
++    pub fn current() -> Result<Self> {
++        let mut signal_set = MaybeUninit::<libc::sigset_t>::uninit();
++
++        if unsafe { libc::sigemptyset(signal_set.as_mut_ptr()) } != 0 {
++            return Err(Error::last_os_error());
++        }
++
++        let result = unsafe {
++            libc::pthread_sigmask(libc::SIG_SETMASK, ptr::null(), signal_set.as_mut_ptr())
++        };
++
++        if result != 0 {
++            Err(Error::from_raw_os_error(result))
++        } else {
++            Ok(Self(unsafe { signal_set.assume_init() }))
++        }
++    }
++}
++
++impl fmt::Debug for SignalMask {
++    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
++        formatter.debug_tuple("SignalMask").finish()
++    }
++}
++
++#[derive(Debug)]
++struct Passwd<'a> {
++    name: &'a str,
++    dir: &'a str,
++}
++
++/// Return a Passwd struct with pointers into the provided buf.
++fn get_pw_entry(buf: &mut [libc::c_char; 1024]) -> Result<Passwd<'_>> {
++    let mut entry: MaybeUninit<libc::passwd> = MaybeUninit::uninit();
++    let mut res: *mut libc::passwd = ptr::null_mut();
++
++    let uid = unsafe { libc::getuid() };
++    let status =
++        unsafe { libc::getpwuid_r(uid, entry.as_mut_ptr(), buf.as_mut_ptr(), buf.len(), &mut res) };
++
++    if status != 0 {
++        return Err(Error::from_raw_os_error(status));
++    }
++    if res.is_null() {
++        return Err(Error::other("pw not found"));
++    }
++    let entry = unsafe { entry.assume_init() };
++
++    Ok(Passwd {
++        name: unsafe { CStr::from_ptr(entry.pw_name).to_str().map_err(Error::other)? },
++        dir: unsafe { CStr::from_ptr(entry.pw_dir).to_str().map_err(Error::other)? },
++    })
++}
++
++/// User information that is required for a new shell session.
++struct ShellUser {
++    user: String,
++    home: String,
++    shell: String,
++}
++
++impl ShellUser {
++    /// Look for shell, username and home dir in the respective environment variables before
++    /// falling back on `passwd`. The shell is the AROS Shell unless `SHELL` names another:
++    /// the C library's `passwd` entry has no AROS command for a shell.
++    fn from_env() -> Result<Self> {
++        let mut buf = [0; 1024];
++        let pw = get_pw_entry(&mut buf);
++
++        let user = match env::var("USER") {
++            Ok(user) => user,
++            Err(_) => match pw {
++                Ok(ref pw) => pw.name.to_owned(),
++                Err(err) => return Err(err),
++            },
++        };
++
++        let home = match env::var("HOME") {
++            Ok(home) => home,
++            Err(_) => match pw {
++                Ok(ref pw) => pw.dir.to_owned(),
++                Err(err) => return Err(err),
++            },
++        };
++
++        let shell = env::var("SHELL").unwrap_or_else(|_| "C:Shell".to_owned());
++
++        Ok(Self { user, home, shell })
++    }
++}
++
++pub struct Pty {
++    child: Child,
++    // Closed before the child is waited for: the hangup is what ends an AmigaDOS Shell.
++    file: ManuallyDrop<File>,
++    // Readable once the child has ended.
++    pidfd: OwnedFd,
++}
++
++impl Pty {
++    pub fn child(&self) -> &Child {
++        &self.child
++    }
++
++    pub fn file(&self) -> &File {
++        &self.file
++    }
++}
++
++/// Opens a pseudo-terminal of `winsize`, both sides close-on-exec, so that no other child
++/// started meanwhile keeps the slave open.
++fn openpty(winsize: Winsize) -> Result<(OwnedFd, OwnedFd)> {
++    let flags = libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC;
++
++    let master = unsafe { libc::posix_openpt(flags) };
++    if master < 0 {
++        return Err(Error::last_os_error());
++    }
++    let master = unsafe { OwnedFd::from_raw_fd(master) };
++
++    if unsafe { libc::grantpt(master.as_raw_fd()) } != 0
++        || unsafe { libc::unlockpt(master.as_raw_fd()) } != 0
++    {
++        return Err(Error::last_os_error());
++    }
++
++    let mut name = [0 as libc::c_char; 64];
++    let res = unsafe { libc::ptsname_r(master.as_raw_fd(), name.as_mut_ptr(), name.len()) };
++    if res != 0 {
++        return Err(Error::from_raw_os_error(res));
++    }
++
++    let slave = unsafe { libc::open(name.as_ptr(), flags) };
++    if slave < 0 {
++        return Err(Error::last_os_error());
++    }
++    let slave = unsafe { OwnedFd::from_raw_fd(slave) };
++
++    set_winsize(master.as_raw_fd(), winsize)?;
++
++    Ok((master, slave))
++}
++
++fn set_winsize(fd: c_int, winsize: Winsize) -> Result<()> {
++    let win = libc::winsize {
++        ws_row: winsize.ws_row,
++        ws_col: winsize.ws_col,
++        ws_xpixel: winsize.ws_xpixel,
++        ws_ypixel: winsize.ws_ypixel,
++    };
++    let res = unsafe { libc::ioctl(fd, libc::TIOCSWINSZ, &win as *const libc::winsize) };
++    if res < 0 { Err(Error::last_os_error()) } else { Ok(()) }
++}
++
++/// Create a new TTY and return a handle to interact with it.
++pub fn new(config: &Options, window_size: WindowSize, window_id: u64) -> Result<Pty> {
++    let (master, slave) = openpty(window_size.to_winsize())?;
++    from_fd(config, window_id, master, slave)
++}
++
++/// Create a new TTY from a PTY's file descriptors.
++pub fn from_fd(config: &Options, window_id: u64, master: OwnedFd, slave: OwnedFd) -> Result<Pty> {
++    let user = ShellUser::from_env()?;
++
++    let mut builder = if let Some(shell) = config.shell.as_ref() {
++        let mut cmd = Command::new(&shell.program);
++        cmd.args(shell.args.as_slice());
++        cmd
++    } else {
++        Command::new(&user.shell)
++    };
++
++    // Setup child stdin/stdout/stderr as slave fd of PTY. The slave on descriptor 0 becomes the
++    // console of the new session.
++    builder.stdin(slave.try_clone()?);
++    builder.stderr(slave.try_clone()?);
++    builder.stdout(slave);
++    builder.setsid(true);
++
++    // Setup shell environment.
++    let window_id = window_id.to_string();
++    builder.env("ALACRITTY_WINDOW_ID", &window_id);
++    builder.env("USER", user.user);
++    builder.env("HOME", user.home);
++    // Set Window ID for clients relying on X11 hacks.
++    builder.env("WINDOWID", window_id);
++    for (key, value) in &config.env {
++        builder.env(key, value);
++    }
++
++    // Prevent child processes from inheriting linux-specific startup notification env.
++    builder.env_remove("XDG_ACTIVATION_TOKEN");
++    builder.env_remove("DESKTOP_STARTUP_ID");
++
++    // Set working directory, ignoring invalid paths.
++    if let Some(working_directory) = config.working_directory.as_ref() {
++        if working_directory.is_dir() {
++            builder.current_dir(working_directory);
++        }
++    }
++
++    let child = builder.spawn().map_err(|err| {
++        Error::new(
++            err.kind(),
++            format!("Failed to spawn command '{}': {}", builder.get_program().to_string_lossy(), err),
++        )
++    })?;
++    // The parent's copies of the slave must be closed, or the master never reads the hangup.
++    drop(builder);
++
++    let pidfd = unsafe { libc::pidfd_open(child.id() as libc::pid_t, 0) };
++    if pidfd < 0 {
++        let err = Error::last_os_error();
++        let mut child = child;
++        let _ = child.kill();
++        drop(master);
++        let _ = child.wait();
++        return Err(err);
++    }
++    let pidfd = unsafe { OwnedFd::from_raw_fd(pidfd) };
++
++    unsafe {
++        // Maybe this should be done outside of this function so nonblocking
++        // isn't forced upon consumers. Although maybe it should be?
++        set_nonblocking(master.as_raw_fd())?;
++    }
++
++    Ok(Pty { child, file: ManuallyDrop::new(File::from(master)), pidfd })
++}
++
++impl Drop for Pty {
++    fn drop(&mut self) {
++        // Make sure the PTY is terminated properly.
++        unsafe {
++            libc::kill(self.child.id() as libc::pid_t, libc::SIGHUP);
++        }
++
++        // Hang the terminal up: the program on it reads the end of its input, and gets SIGHUP,
++        // or the CTRL-C and CTRL-D breaks if it is an AmigaDOS program.
++        unsafe { ManuallyDrop::drop(&mut self.file) };
++
++        let _ = self.child.wait();
++    }
++}
++
++impl EventedReadWrite for Pty {
++    type Reader = File;
++    type Writer = File;
++
++    #[inline]
++    unsafe fn register(
++        &mut self,
++        poll: &Arc<Poller>,
++        mut interest: Event,
++        poll_opts: PollMode,
++    ) -> Result<()> {
++        interest.key = PTY_READ_WRITE_TOKEN;
++        unsafe {
++            poll.add_with_mode(&*self.file, interest, poll_opts)?;
++        }
++
++        unsafe {
++            poll.add_with_mode(
++                &self.pidfd,
++                Event::readable(PTY_CHILD_EVENT_TOKEN),
++                PollMode::Level,
++            )
++        }
++    }
++
++    #[inline]
++    fn reregister(
++        &mut self,
++        poll: &Arc<Poller>,
++        mut interest: Event,
++        poll_opts: PollMode,
++    ) -> Result<()> {
++        interest.key = PTY_READ_WRITE_TOKEN;
++        poll.modify_with_mode(&*self.file, interest, poll_opts)?;
++
++        poll.modify_with_mode(&self.pidfd, Event::readable(PTY_CHILD_EVENT_TOKEN), PollMode::Level)
++    }
++
++    #[inline]
++    fn deregister(&mut self, poll: &Arc<Poller>) -> Result<()> {
++        poll.delete(&*self.file)?;
++        poll.delete(&self.pidfd)
++    }
++
++    #[inline]
++    fn reader(&mut self) -> &mut File {
++        &mut self.file
++    }
++
++    #[inline]
++    fn writer(&mut self) -> &mut File {
++        &mut self.file
++    }
++}
++
++impl EventedPty for Pty {
++    #[inline]
++    fn next_child_event(&mut self) -> Option<ChildEvent> {
++        // The pidfd is readable: the child has ended, or ends now.
++        match self.child.try_wait() {
++            Err(err) => {
++                error!("Error checking child process termination: {err}");
++                None
++            },
++            Ok(None) => None,
++            Ok(exit_status) => Some(ChildEvent::Exited(exit_status)),
++        }
++    }
++}
++
++impl OnResize for Pty {
++    /// Resize the PTY.
++    ///
++    /// Tells the terminal handler the new line and column counts and pixel dimensions; the
++    /// program on the terminal gets SIGWINCH, or reads the size as the console's window bounds.
++    fn on_resize(&mut self, window_size: WindowSize) {
++        if let Err(err) = set_winsize(self.file.as_raw_fd(), window_size.to_winsize()) {
++            die!("ioctl TIOCSWINSZ failed: {}", err);
++        }
++    }
++}
++
++/// Types that can produce a `Winsize`.
++pub trait ToWinsize {
++    /// Get a `Winsize`.
++    fn to_winsize(self) -> Winsize;
++}
++
++impl ToWinsize for WindowSize {
++    fn to_winsize(self) -> Winsize {
++        let ws_row = self.num_lines as libc::c_ushort;
++        let ws_col = self.num_cols as libc::c_ushort;
++
++        let ws_xpixel = ws_col * self.cell_width as libc::c_ushort;
++        let ws_ypixel = ws_row * self.cell_height as libc::c_ushort;
++        Winsize { ws_row, ws_col, ws_xpixel, ws_ypixel }
++    }
++}
++
++unsafe fn set_nonblocking(fd: c_int) -> Result<()> {
++    let res = unsafe { fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK) };
++    if res == 0 { Ok(()) } else { Err(Error::last_os_error()) }
++}
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/tty/mod.rs b/src/tty/mod.rs
+--- a/src/tty/mod.rs	2026-12-20 01:02:34
++++ b/src/tty/mod.rs	2026-12-20 01:03:39
+@@ -8,10 +8,17 @@
+ 
+ use polling::{Event, PollMode, Poller};
+ 
+-#[cfg(not(windows))]
++#[cfg(not(any(windows, target_os = "aros")))]
+ mod unix;
+-#[cfg(not(windows))]
++#[cfg(not(any(windows, target_os = "aros")))]
+ pub use self::unix::*;
++
++// AROS has no fork() and no SIGCHLD: posix_spawn() starts the shell in a new
++// session, a pidfd reports its end.
++#[cfg(target_os = "aros")]
++mod aros;
++#[cfg(target_os = "aros")]
++pub use self::aros::*;
+ 
+ #[cfg(windows)]
+ pub mod windows;
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/tty/unix.rs b/src/tty/unix.rs
---- a/src/tty/unix.rs	2026-10-25 03:05:48
-+++ b/src/tty/unix.rs	2026-10-25 03:06:02
+--- a/src/tty/unix.rs	2026-12-20 01:02:34
++++ b/src/tty/unix.rs	2026-12-20 01:02:34
 @@ -356,7 +356,7 @@
      fn drop(&mut self) {
          // Make sure the PTY is terminated properly.
