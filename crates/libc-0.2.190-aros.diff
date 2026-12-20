@@ -400,7 +400,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +pub const SHUT_WR: c_int = 1;
 +pub const SHUT_RDWR: c_int = 2;
 +
-+pub const RLIMIT_NOFILE: c_int = 8;
++pub const RLIMIT_NOFILE: c_int = 4;
 +pub const RLIM_INFINITY: rlim_t = !0;
 +
 +pub const POLLIN: c_short = 0x1;

@@ -936,7 +936,7 @@
          // pub(crate) use hermit_abi::*;
 --- a/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
 +++ b/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
-@@ -0,0 +1,1224 @@
+@@ -0,0 +1,1228 @@
 +//! Bindings for the AROS C library (posixc.library / stdc.library) and
 +//! pthread.library, as shipped in the AROS SDK.
 +//!
@@ -1303,7 +1303,7 @@
 +pub const SHUT_WR: c_int = 1;
 +pub const SHUT_RDWR: c_int = 2;
 +
-+pub const RLIMIT_NOFILE: c_int = 8;
++pub const RLIMIT_NOFILE: c_int = 4;
 +pub const RLIM_INFINITY: rlim_t = !0;
 +
 +pub const POLLIN: c_short = 0x1;
@@ -1499,6 +1499,8 @@
 +pub const AT_REMOVEDIR: c_int = 8;
 +pub const AT_SYMLINK_FOLLOW: c_int = 4;
 +pub const AT_SYMLINK_NOFOLLOW: c_int = 2;
++pub const UTIME_NOW: c_long = (1 << 30) - 1;
++pub const UTIME_OMIT: c_long = (1 << 30) - 2;
 +
 +// signal
 +pub const SIGABRT: c_int = 6;
@@ -1798,6 +1800,8 @@
 +    pub fn seekdir(dirp: *mut crate::DIR, loc: c_long);
 +    pub fn telldir(dirp: *mut crate::DIR) -> c_long;
 +    pub fn openat(dirfd: c_int, pathname: *const c_char, flags: c_int, ...) -> c_int;
++    pub fn futimens(fd: c_int, times: *const crate::timespec) -> c_int;
++    pub fn utimensat(dirfd: c_int, path: *const c_char, times: *const crate::timespec, flag: c_int) -> c_int;
 +    pub fn getpwuid_r(
 +        uid: crate::uid_t,
 +        pwd: *mut passwd,
