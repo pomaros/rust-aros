@@ -427,25 +427,7 @@
          target_os = "nto",
          target_os = "qnx",
          target_os = "vxworks",
-@@ -1561,7 +1562,8 @@
-                 target_os = "espidf",
-                 target_os = "horizon",
-                 target_os = "nuttx",
--                target_os = "l4re"
-+                target_os = "l4re",
-+                target_os = "aros"
-             ) => {
-                 // Redox doesn't appear to support `UTIME_OMIT`.
-                 // ESP-IDF and HorizonOS do not support `futimens` at all and the behavior for those OS is therefore
-@@ -1649,6 +1651,7 @@
-     target_os = "espidf",
-     target_os = "horizon",
-     target_os = "nuttx",
-+    target_os = "aros",
- )))]
- fn file_time_to_timespec(time: Option<SystemTime>) -> io::Result<libc::timespec> {
-     match time {
-@@ -2033,6 +2036,7 @@
+@@ -2033,6 +2034,7 @@
              target_os = "horizon",
              target_os = "vita",
              target_os = "l4re",
@@ -453,17 +435,7 @@
              target_env = "nto70",
          ) => {
              cvt(unsafe { libc::link(original.as_ptr(), link.as_ptr()) })?;
-@@ -2114,7 +2118,8 @@
-             target_os = "horizon",
-             target_os = "nuttx",
-             target_os = "vita",
--            target_os = "rtems"
-+            target_os = "rtems",
-+            target_os = "aros"
-         ) => {
-             let _ = (p, times, follow_symlinks);
-             Err(io::const_error!(io::ErrorKind::Unsupported, "setting file times not supported"))
-@@ -2424,6 +2429,7 @@
+@@ -2424,6 +2426,7 @@
      target_os = "espidf",
      target_os = "horizon",
      target_os = "vita",
@@ -471,7 +443,7 @@
      target_os = "nto",
      target_os = "qnx",
      target_os = "vxworks",
-@@ -2440,6 +2446,7 @@
+@@ -2440,6 +2443,7 @@
      target_os = "espidf",
      target_os = "horizon",
      target_os = "vita",
