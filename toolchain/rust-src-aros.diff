@@ -964,7 +964,7 @@
          // pub(crate) use hermit_abi::*;
 --- a/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
 +++ b/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
-@@ -0,0 +1,1223 @@
+@@ -0,0 +1,1224 @@
 +//! Bindings for the AROS C library (posixc.library / stdc.library) and
 +//! pthread.library, as shipped in the AROS SDK.
 +//!
@@ -1816,6 +1816,7 @@
 +    pub fn arc4random_uniform(upper_bound: u32) -> u32;
 +
 +    pub fn clock_gettime(clk_id: clockid_t, tp: *mut crate::timespec) -> c_int;
++    pub fn clock_getres(clk_id: clockid_t, res: *mut crate::timespec) -> c_int;
 +    pub fn gettimeofday(tp: *mut crate::timeval, tz: *mut c_void) -> c_int;
 +
 +    pub fn strerror_r(errnum: c_int, buf: *mut c_char, buflen: size_t) -> c_int;
