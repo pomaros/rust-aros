@@ -21,11 +21,6 @@ REFUSE(int, lchown, (const char *path UNUSED, unsigned int uid UNUSED, unsigned 
 REFUSE(int, chroot, (const char *name UNUSED), -1)
 REFUSE(int, setpgid, (intptr_t pid UNUSED, intptr_t group UNUSED), -1)
 REFUSE(int, setgroups, (int count UNUSED, const unsigned int *groups UNUSED), -1)
-REFUSE(int, mlock, (const void *addr UNUSED, size_t size UNUSED), -1)
-REFUSE(int, munlock, (const void *addr UNUSED, size_t size UNUSED), -1)
-REFUSE(int, mlockall, (int flags UNUSED), -1)
-REFUSE(int, munlockall, (void), -1)
-REFUSE(int, munmap, (void *addr UNUSED, size_t size UNUSED), -1)
 REFUSE(int, setreuid, (unsigned int real UNUSED, unsigned int effective UNUSED), -1)
 REFUSE(int, setregid, (unsigned int real UNUSED, unsigned int effective UNUSED), -1)
 REFUSE(unsigned int, alarm, (unsigned int seconds UNUSED), UINT_MAX)
@@ -46,8 +41,6 @@ REFUSE(int, fchownat, (int fd UNUSED, const char *path UNUSED, unsigned int uid 
                      unsigned int gid UNUSED, int flags UNUSED), -1)
 REFUSE(int, lockf, (int fd UNUSED, int command UNUSED, long size UNUSED), -1)
 REFUSE(int, tcsetpgrp, (int fd UNUSED, intptr_t group UNUSED), -1)
-REFUSE(void *, mmap, (void *addr UNUSED, size_t size UNUSED, int prot UNUSED,
-                     int flags UNUSED, int fd UNUSED, long offset UNUSED), (void *)(intptr_t)-1)
 
 const char *aros_rs_hstrerror(int error UNUSED)
 {

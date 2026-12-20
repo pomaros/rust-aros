@@ -68,6 +68,11 @@ POSIX_SPAWN_RESETIDS POSIX_SPAWN_SETPGROUP POSIX_SPAWN_SETSIGDEF
 POSIX_SPAWN_SETSIGMASK POSIX_SPAWN_SETSCHEDPARAM POSIX_SPAWN_SETSCHEDULER
 POSIX_SPAWN_SETSID WNOHANG WUNTRACED SIGHUP SIGINT SIGQUIT SIGKILL SIGTERM
 SIGPIPE ESRCH ECHILD ENOTSUP EACCES ENOENT ENOEXEC
+PROT_NONE PROT_READ PROT_WRITE PROT_EXEC MAP_SHARED MAP_PRIVATE MAP_FIXED
+MAP_ANONYMOUS MAP_ANON MAP_NORESERVE MS_ASYNC MS_INVALIDATE MS_SYNC
+MCL_CURRENT MCL_FUTURE POSIX_MADV_NORMAL POSIX_MADV_RANDOM
+POSIX_MADV_SEQUENTIAL POSIX_MADV_WILLNEED POSIX_MADV_DONTNEED MADV_NORMAL
+MADV_RANDOM MADV_SEQUENTIAL MADV_WILLNEED MADV_DONTNEED MADV_FREE
 """.split()
 # Wait-status decoding: the macros of <sys/wait.h> and the libc functions
 # must agree on statuses of each kind (exit 42, signal 9, signal 9 with a
@@ -193,7 +198,7 @@ def main():
         "errno.h", "sys/types.h", "sys/socket.h", "sys/uio.h", "sys/time.h", "sys/ioctl.h",
         "netinet/in.h", "netinet/tcp.h", "netdb.h", "bsdsocket/native.h", "pthread.h", "sched.h",
         "semaphore.h", "time.h", "sys/stat.h", "spawn.h", "sys/wait.h", "signal.h",
-        "poll.h", "fcntl.h", "unistd.h", "sys/eventfd.h", "sys/pidfd.h"))
+        "poll.h", "fcntl.h", "unistd.h", "sys/eventfd.h", "sys/pidfd.h", "sys/mman.h"))
     c += '\n__attribute__((used,section(".aros_abi")))\nconst unsigned long ABI[] = {\n'
     for entry in entries:
         if entry[1] in CONSTANTS:

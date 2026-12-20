@@ -1,6 +1,6 @@
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/new/aros/mod.rs b/src/new/aros/mod.rs
 --- a/src/new/aros/mod.rs	1970-01-01 01:00:00
-+++ b/src/new/aros/mod.rs	2026-12-20 00:59:04
++++ b/src/new/aros/mod.rs	2026-12-20 06:13:53
 @@ -0,0 +1,5 @@
 +//! AROS C library (posixc.library / stdc.library).
 +// See src/unix/aros for the bindings; this module only carries the
@@ -9,7 +9,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +pub(crate) mod unistd;
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/new/aros/unistd.rs b/src/new/aros/unistd.rs
 --- a/src/new/aros/unistd.rs	1970-01-01 01:00:00
-+++ b/src/new/aros/unistd.rs	2026-12-20 00:59:04
++++ b/src/new/aros/unistd.rs	2026-12-20 06:13:53
 @@ -0,0 +1,7 @@
 +//! Header: `unistd.h`
 +
@@ -20,7 +20,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +};
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/new/mod.rs b/src/new/mod.rs
 --- a/src/new/mod.rs	2006-07-24 03:21:28
-+++ b/src/new/mod.rs	2026-12-20 00:59:04
++++ b/src/new/mod.rs	2026-12-20 06:13:53
 @@ -72,6 +72,9 @@
      } else if #[cfg(target_os = "haiku")] {
          mod haiku;
@@ -33,8 +33,8 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
          pub(crate) use helenos::*;
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/unix/aros/mod.rs b/src/unix/aros/mod.rs
 --- a/src/unix/aros/mod.rs	1970-01-01 01:00:00
-+++ b/src/unix/aros/mod.rs	2026-12-20 00:59:15
-@@ -0,0 +1,1404 @@
++++ b/src/unix/aros/mod.rs	2026-12-20 06:14:15
+@@ -0,0 +1,1437 @@
 +//! Bindings for the AROS C library (posixc.library / stdc.library) and
 +//! pthread.library, as shipped in the AROS SDK.
 +//!
@@ -1034,11 +1034,6 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +    pub fn chroot(name: *const c_char) -> c_int;
 +    pub fn setpgid(pid: crate::pid_t, pgid: crate::pid_t) -> c_int;
 +    pub fn setgroups(ngroups: c_int, ptr: *const crate::gid_t) -> c_int;
-+    pub fn mlock(addr: *const c_void, len: size_t) -> c_int;
-+    pub fn munlock(addr: *const c_void, len: size_t) -> c_int;
-+    pub fn mlockall(flags: c_int) -> c_int;
-+    pub fn munlockall() -> c_int;
-+    pub fn munmap(addr: *mut c_void, len: size_t) -> c_int;
 +    pub fn setreuid(ruid: crate::uid_t, euid: crate::uid_t) -> c_int;
 +    pub fn setregid(rgid: crate::gid_t, egid: crate::gid_t) -> c_int;
 +    pub fn alarm(seconds: c_uint) -> c_uint;
@@ -1054,9 +1049,47 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +    pub fn lockf(fd: c_int, cmd: c_int, len: off_t) -> c_int;
 +    pub fn tcsetpgrp(fd: c_int, pgrp: crate::pid_t) -> c_int;
 +    pub fn if_nametoindex(ifname: *const c_char) -> c_uint;
-+    pub fn mmap(addr: *mut c_void, len: size_t, prot: c_int, flags: c_int, fd: c_int, offset: off_t) -> *mut c_void;
 +    pub fn hstrerror(errcode: c_int) -> *const c_char;
 +
++}
++
++// <sys/mman.h> of posixc 0.54: anonymous and MAP_PRIVATE file mappings,
++// MAP_FIXED inside the caller's own reservations, PROT_NONE reservations that
++// cost address space only, and W^X protection changes (RW to RX). MAP_SHARED
++// file mappings fail with ENOTSUP.
++pub const PROT_NONE: c_int = 0;
++pub const PROT_READ: c_int = 1;
++pub const PROT_WRITE: c_int = 2;
++pub const PROT_EXEC: c_int = 4;
++pub const MAP_SHARED: c_int = 0x01;
++pub const MAP_PRIVATE: c_int = 0x02;
++pub const MAP_FIXED: c_int = 0x10;
++pub const MAP_ANONYMOUS: c_int = 0x20;
++pub const MAP_ANON: c_int = MAP_ANONYMOUS;
++pub const MAP_NORESERVE: c_int = 0x4000;
++pub const MAP_FAILED: *mut c_void = !0 as *mut c_void;
++pub const MS_ASYNC: c_int = 1;
++pub const MS_INVALIDATE: c_int = 2;
++pub const MS_SYNC: c_int = 4;
++pub const MCL_CURRENT: c_int = 1;
++pub const MCL_FUTURE: c_int = 2;
++pub const POSIX_MADV_NORMAL: c_int = 0;
++pub const POSIX_MADV_RANDOM: c_int = 1;
++pub const POSIX_MADV_SEQUENTIAL: c_int = 2;
++pub const POSIX_MADV_WILLNEED: c_int = 3;
++pub const POSIX_MADV_DONTNEED: c_int = 4;
++pub const MADV_NORMAL: c_int = POSIX_MADV_NORMAL;
++pub const MADV_RANDOM: c_int = POSIX_MADV_RANDOM;
++pub const MADV_SEQUENTIAL: c_int = POSIX_MADV_SEQUENTIAL;
++pub const MADV_WILLNEED: c_int = POSIX_MADV_WILLNEED;
++pub const MADV_DONTNEED: c_int = POSIX_MADV_DONTNEED;
++pub const MADV_FREE: c_int = 8;
++
++unsafe extern "C" {
++    pub fn mprotect(addr: *mut c_void, len: size_t, prot: c_int) -> c_int;
++    pub fn msync(addr: *mut c_void, len: size_t, flags: c_int) -> c_int;
++    pub fn madvise(addr: *mut c_void, len: size_t, advice: c_int) -> c_int;
++    pub fn posix_madvise(addr: *mut c_void, len: size_t, advice: c_int) -> c_int;
 +}
 +
 +unsafe extern "C" {
@@ -1441,7 +1474,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +}
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/unix/mod.rs b/src/unix/mod.rs
 --- a/src/unix/mod.rs	2006-07-24 03:21:28
-+++ b/src/unix/mod.rs	2026-12-20 00:59:15
++++ b/src/unix/mod.rs	2026-12-20 06:14:15
 @@ -15,7 +15,14 @@
  pub type ssize_t = isize;
  
@@ -1648,43 +1681,23 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn pwrite(fd: c_int, buf: *const c_void, count: size_t, offset: off_t) -> ssize_t;
      pub fn umask(mask: mode_t) -> mode_t;
  
-@@ -1290,11 +1328,16 @@
+@@ -1290,6 +1328,7 @@
          all(target_os = "macos", target_arch = "x86"),
          link_name = "killpg$UNIX2003"
      )]
 +    #[cfg_attr(target_os = "aros", link_name = "aros_rs_killpg")]
      pub fn killpg(pgrp: pid_t, sig: c_int) -> c_int;
  
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_mlock")]
      pub fn mlock(addr: *const c_void, len: size_t) -> c_int;
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_munlock")]
-     pub fn munlock(addr: *const c_void, len: size_t) -> c_int;
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_mlockall")]
-     pub fn mlockall(flags: c_int) -> c_int;
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_munlockall")]
-     pub fn munlockall() -> c_int;
- 
-     #[cfg_attr(
-@@ -1302,6 +1345,7 @@
-         link_name = "mmap$UNIX2003"
+@@ -1316,6 +1355,7 @@
      )]
-     #[cfg_attr(gnu_file_offset_bits64, link_name = "mmap64")]
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_mmap")]
-     pub fn mmap(
-         addr: *mut c_void,
-         len: size_t,
-@@ -1314,8 +1358,10 @@
-         all(target_os = "macos", target_arch = "x86"),
-         link_name = "munmap$UNIX2003"
-     )]
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_munmap")]
      pub fn munmap(addr: *mut c_void, len: size_t) -> c_int;
  
 +    #[cfg_attr(target_os = "aros", link_name = "aros_rs_if_nametoindex")]
      pub fn if_nametoindex(ifname: *const c_char) -> c_uint;
      pub fn if_indextoname(ifindex: c_uint, ifname: *mut c_char) -> *mut c_char;
  
-@@ -1497,6 +1543,7 @@
+@@ -1497,6 +1537,7 @@
      )]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_getsockopt")]
      #[cfg_attr(gnu_time_bits64, link_name = "__getsockopt64")]
@@ -1692,7 +1705,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn getsockopt(
          sockfd: c_int,
          level: c_int,
-@@ -1522,6 +1569,7 @@
+@@ -1522,6 +1563,7 @@
          link_name = "__xnet_getaddrinfo"
      )]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_getaddrinfo")]
@@ -1700,7 +1713,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn getaddrinfo(
          node: *const c_char,
          service: *const c_char,
-@@ -1530,8 +1578,11 @@
+@@ -1530,8 +1572,11 @@
      ) -> c_int;
      #[cfg(not(all(target_arch = "powerpc", target_vendor = "nintendo")))]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_freeaddrinfo")]
@@ -1712,7 +1725,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn gai_strerror(errcode: c_int) -> *const c_char;
      #[cfg_attr(
          any(
-@@ -1549,6 +1600,7 @@
+@@ -1549,6 +1594,7 @@
      #[cfg_attr(target_vendor = "apple", link_name = "res_9_init")]
      #[cfg_attr(target_os = "aix", link_name = "_res_init")]
      #[cfg(not(target_os = "l4re"))]
@@ -1720,7 +1733,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn res_init() -> c_int;
  
      #[cfg_attr(target_os = "netbsd", link_name = "__gmtime_r50")]
-@@ -1599,6 +1651,7 @@
+@@ -1599,6 +1645,7 @@
      )]
      pub fn mknod(pathname: *const c_char, mode: mode_t, dev: crate::dev_t) -> c_int;
      #[cfg(not(target_os = "espidf"))]
@@ -1728,7 +1741,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn gethostname(name: *mut c_char, len: size_t) -> c_int;
      pub fn endservent();
      pub fn getservbyname(name: *const c_char, proto: *const c_char) -> *mut servent;
-@@ -1607,6 +1660,7 @@
+@@ -1607,6 +1654,7 @@
      pub fn setservent(stayopen: c_int);
      pub fn getprotobyname(name: *const c_char) -> *mut protoent;
      pub fn getprotobynumber(proto: c_int) -> *mut protoent;
@@ -1736,7 +1749,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn chroot(name: *const c_char) -> c_int;
      #[cfg(target_os = "cygwin")]
      pub fn usleep(secs: useconds_t) -> c_int;
-@@ -1621,12 +1675,14 @@
+@@ -1621,12 +1669,14 @@
          link_name = "send$UNIX2003"
      )]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_send")]
@@ -1751,7 +1764,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn recv(socket: c_int, buf: *mut c_void, len: size_t, flags: c_int) -> ssize_t;
      #[cfg_attr(
          all(target_os = "macos", target_arch = "x86"),
-@@ -1695,6 +1751,7 @@
+@@ -1695,6 +1745,7 @@
      #[cfg_attr(target_os = "solaris", link_name = "__sysconf_xpg7")]
      pub fn sysconf(name: c_int) -> c_long;
  
@@ -1759,7 +1772,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn mkfifo(path: *const c_char, mode: mode_t) -> c_int;
  
      #[cfg_attr(gnu_file_offset_bits64, link_name = "fseeko64")]
-@@ -2191,6 +2248,7 @@
+@@ -2191,6 +2242,7 @@
      pub fn getline(lineptr: *mut *mut c_char, n: *mut size_t, stream: *mut FILE) -> ssize_t;
  
      #[cfg_attr(gnu_file_offset_bits64, link_name = "lockf64")]
@@ -1767,7 +1780,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
      pub fn lockf(fd: c_int, cmd: c_int, len: off_t) -> c_int;
  
  }
-@@ -2541,6 +2599,9 @@
+@@ -2541,6 +2593,9 @@
      } else if #[cfg(target_os = "haiku")] {
          mod haiku;
          pub use self::haiku::*;

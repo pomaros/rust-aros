@@ -964,7 +964,7 @@
          // pub(crate) use hermit_abi::*;
 --- a/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
 +++ b/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
-@@ -0,0 +1,1190 @@
+@@ -0,0 +1,1223 @@
 +//! Bindings for the AROS C library (posixc.library / stdc.library) and
 +//! pthread.library, as shipped in the AROS SDK.
 +//!
@@ -1965,11 +1965,6 @@
 +    pub fn chroot(name: *const c_char) -> c_int;
 +    pub fn setpgid(pid: crate::pid_t, pgid: crate::pid_t) -> c_int;
 +    pub fn setgroups(ngroups: c_int, ptr: *const crate::gid_t) -> c_int;
-+    pub fn mlock(addr: *const c_void, len: size_t) -> c_int;
-+    pub fn munlock(addr: *const c_void, len: size_t) -> c_int;
-+    pub fn mlockall(flags: c_int) -> c_int;
-+    pub fn munlockall() -> c_int;
-+    pub fn munmap(addr: *mut c_void, len: size_t) -> c_int;
 +    pub fn setreuid(ruid: crate::uid_t, euid: crate::uid_t) -> c_int;
 +    pub fn setregid(rgid: crate::gid_t, egid: crate::gid_t) -> c_int;
 +    pub fn alarm(seconds: c_uint) -> c_uint;
@@ -1985,9 +1980,47 @@
 +    pub fn lockf(fd: c_int, cmd: c_int, len: off_t) -> c_int;
 +    pub fn tcsetpgrp(fd: c_int, pgrp: crate::pid_t) -> c_int;
 +    pub fn if_nametoindex(ifname: *const c_char) -> c_uint;
-+    pub fn mmap(addr: *mut c_void, len: size_t, prot: c_int, flags: c_int, fd: c_int, offset: off_t) -> *mut c_void;
 +    pub fn hstrerror(errcode: c_int) -> *const c_char;
 +
++}
++
++// <sys/mman.h> of posixc 0.54: anonymous and MAP_PRIVATE file mappings,
++// MAP_FIXED inside the caller's own reservations, PROT_NONE reservations that
++// cost address space only, and W^X protection changes (RW to RX). MAP_SHARED
++// file mappings fail with ENOTSUP.
++pub const PROT_NONE: c_int = 0;
++pub const PROT_READ: c_int = 1;
++pub const PROT_WRITE: c_int = 2;
++pub const PROT_EXEC: c_int = 4;
++pub const MAP_SHARED: c_int = 0x01;
++pub const MAP_PRIVATE: c_int = 0x02;
++pub const MAP_FIXED: c_int = 0x10;
++pub const MAP_ANONYMOUS: c_int = 0x20;
++pub const MAP_ANON: c_int = MAP_ANONYMOUS;
++pub const MAP_NORESERVE: c_int = 0x4000;
++pub const MAP_FAILED: *mut c_void = !0 as *mut c_void;
++pub const MS_ASYNC: c_int = 1;
++pub const MS_INVALIDATE: c_int = 2;
++pub const MS_SYNC: c_int = 4;
++pub const MCL_CURRENT: c_int = 1;
++pub const MCL_FUTURE: c_int = 2;
++pub const POSIX_MADV_NORMAL: c_int = 0;
++pub const POSIX_MADV_RANDOM: c_int = 1;
++pub const POSIX_MADV_SEQUENTIAL: c_int = 2;
++pub const POSIX_MADV_WILLNEED: c_int = 3;
++pub const POSIX_MADV_DONTNEED: c_int = 4;
++pub const MADV_NORMAL: c_int = POSIX_MADV_NORMAL;
++pub const MADV_RANDOM: c_int = POSIX_MADV_RANDOM;
++pub const MADV_SEQUENTIAL: c_int = POSIX_MADV_SEQUENTIAL;
++pub const MADV_WILLNEED: c_int = POSIX_MADV_WILLNEED;
++pub const MADV_DONTNEED: c_int = POSIX_MADV_DONTNEED;
++pub const MADV_FREE: c_int = 8;
++
++unsafe extern "C" {
++    pub fn mprotect(addr: *mut c_void, len: size_t, prot: c_int) -> c_int;
++    pub fn msync(addr: *mut c_void, len: size_t, flags: c_int) -> c_int;
++    pub fn madvise(addr: *mut c_void, len: size_t, advice: c_int) -> c_int;
++    pub fn posix_madvise(addr: *mut c_void, len: size_t, advice: c_int) -> c_int;
 +}
 +
 +unsafe extern "C" {
@@ -2359,43 +2392,23 @@
      pub fn pwrite(fd: c_int, buf: *const c_void, count: size_t, offset: off_t) -> ssize_t;
      pub fn umask(mask: mode_t) -> mode_t;
  
-@@ -1213,11 +1246,16 @@
+@@ -1213,6 +1246,7 @@
          all(target_os = "macos", target_arch = "x86"),
          link_name = "killpg$UNIX2003"
      )]
 +    #[cfg_attr(target_os = "aros", link_name = "aros_rs_killpg")]
      pub fn killpg(pgrp: pid_t, sig: c_int) -> c_int;
  
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_mlock")]
      pub fn mlock(addr: *const c_void, len: size_t) -> c_int;
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_munlock")]
-     pub fn munlock(addr: *const c_void, len: size_t) -> c_int;
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_mlockall")]
-     pub fn mlockall(flags: c_int) -> c_int;
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_munlockall")]
-     pub fn munlockall() -> c_int;
- 
-     #[cfg_attr(
-@@ -1225,6 +1263,7 @@
-         link_name = "mmap$UNIX2003"
+@@ -1239,6 +1273,7 @@
      )]
-     #[cfg_attr(gnu_file_offset_bits64, link_name = "mmap64")]
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_mmap")]
-     pub fn mmap(
-         addr: *mut c_void,
-         len: size_t,
-@@ -1237,8 +1276,10 @@
-         all(target_os = "macos", target_arch = "x86"),
-         link_name = "munmap$UNIX2003"
-     )]
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_munmap")]
      pub fn munmap(addr: *mut c_void, len: size_t) -> c_int;
  
 +    #[cfg_attr(target_os = "aros", link_name = "aros_rs_if_nametoindex")]
      pub fn if_nametoindex(ifname: *const c_char) -> c_uint;
      pub fn if_indextoname(ifindex: c_uint, ifname: *mut c_char) -> *mut c_char;
  
-@@ -1429,6 +1470,7 @@
+@@ -1429,6 +1464,7 @@
      )]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_getsockopt")]
      #[cfg_attr(gnu_time_bits64, link_name = "__getsockopt64")]
@@ -2403,7 +2416,7 @@
      pub fn getsockopt(
          sockfd: c_int,
          level: c_int,
-@@ -1454,6 +1496,7 @@
+@@ -1454,6 +1490,7 @@
          link_name = "__xnet_getaddrinfo"
      )]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_getaddrinfo")]
@@ -2411,7 +2424,7 @@
      pub fn getaddrinfo(
          node: *const c_char,
          service: *const c_char,
-@@ -1462,8 +1505,11 @@
+@@ -1462,8 +1499,11 @@
      ) -> c_int;
      #[cfg(not(all(target_arch = "powerpc", target_vendor = "nintendo")))]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_freeaddrinfo")]
@@ -2423,7 +2436,7 @@
      pub fn gai_strerror(errcode: c_int) -> *const c_char;
      #[cfg_attr(
          any(
-@@ -1490,6 +1536,7 @@
+@@ -1490,6 +1530,7 @@
      )]
      #[cfg_attr(target_os = "aix", link_name = "_res_init")]
      #[cfg(not(target_os = "l4re"))]
@@ -2431,7 +2444,7 @@
      pub fn res_init() -> c_int;
  
      #[cfg_attr(target_os = "netbsd", link_name = "__gmtime_r50")]
-@@ -1540,6 +1587,7 @@
+@@ -1540,6 +1581,7 @@
      )]
      pub fn mknod(pathname: *const c_char, mode: mode_t, dev: crate::dev_t) -> c_int;
      #[cfg(not(target_os = "espidf"))]
@@ -2439,7 +2452,7 @@
      pub fn gethostname(name: *mut c_char, len: size_t) -> c_int;
      pub fn endservent();
      pub fn getservbyname(name: *const c_char, proto: *const c_char) -> *mut servent;
-@@ -1548,6 +1596,7 @@
+@@ -1548,6 +1590,7 @@
      pub fn setservent(stayopen: c_int);
      pub fn getprotobyname(name: *const c_char) -> *mut protoent;
      pub fn getprotobynumber(proto: c_int) -> *mut protoent;
@@ -2447,7 +2460,7 @@
      pub fn chroot(name: *const c_char) -> c_int;
      #[cfg(target_os = "cygwin")]
      pub fn usleep(secs: useconds_t) -> c_int;
-@@ -1562,12 +1611,14 @@
+@@ -1562,12 +1605,14 @@
          link_name = "send$UNIX2003"
      )]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_send")]
@@ -2462,7 +2475,7 @@
      pub fn recv(socket: c_int, buf: *mut c_void, len: size_t, flags: c_int) -> ssize_t;
      #[cfg_attr(
          all(target_os = "macos", target_arch = "x86"),
-@@ -1634,6 +1685,7 @@
+@@ -1634,6 +1679,7 @@
      #[cfg_attr(target_os = "solaris", link_name = "__sysconf_xpg7")]
      pub fn sysconf(name: c_int) -> c_long;
  
@@ -2470,7 +2483,7 @@
      pub fn mkfifo(path: *const c_char, mode: mode_t) -> c_int;
  
      #[cfg_attr(gnu_file_offset_bits64, link_name = "fseeko64")]
-@@ -2122,6 +2174,7 @@
+@@ -2122,6 +2168,7 @@
      pub fn getline(lineptr: *mut *mut c_char, n: *mut size_t, stream: *mut FILE) -> ssize_t;
  
      #[cfg_attr(gnu_file_offset_bits64, link_name = "lockf64")]
@@ -2478,7 +2491,7 @@
      pub fn lockf(fd: c_int, cmd: c_int, len: off_t) -> c_int;
  
  }
-@@ -2496,6 +2549,9 @@
+@@ -2496,6 +2543,9 @@
      } else if #[cfg(target_os = "haiku")] {
          mod haiku;
          pub use self::haiku::*;
