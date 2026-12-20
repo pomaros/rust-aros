@@ -1,0 +1,16 @@
+[package]
+name = "wasmtime-smoke"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The wasmtime features Zed's extension host enables, the WASI preview 2
+# layer it links, and tree-sitter with its wasm grammar store.
+[dependencies]
+wasmtime = { version = "=48.0.10", default-features = false, features = ["anyhow", "async", "demangle", "runtime", "cranelift", "component-model", "incremental-cache", "parallel-compilation"] }
+wasmtime-wasi = { version = "=48.0.10", default-features = false, features = ["p2"] }
+memmap2 = "0.9"
+rustix = { version = "1.1", features = ["mm"] }
+tree-sitter = { git = "https://github.com/tree-sitter/tree-sitter", rev = "80e2aa24464f4388d5436f9f13cd02bb46f0ff9c", features = ["wasm"] }
+
+[workspace]
