@@ -687,10 +687,11 @@
          if self.get_gid().is_some()
              || self.get_uid().is_some()
              || (self.env_saw_path() && !self.program_is_path())
-@@ -476,6 +479,21 @@
+@@ -475,6 +478,21 @@
+         {
              return Ok(None);
          }
- 
++
 +        // AROS has no fork(): posix_spawn() is the only way to start a
 +        // process, so what it cannot do is an error, not a fallback.
 +        #[cfg(target_os = "aros")]
@@ -705,10 +706,9 @@
 +                Err(false)
 +            }
 +        };
-+
+ 
          cfg_select! {
              target_os = "linux" => {
-                 use crate::sys::weak::weak;
 @@ -612,7 +630,7 @@
          /// Some platforms can set a new working directory for a spawned process in the
          /// `posix_spawn` path. This function looks up the function pointer for adding
@@ -730,7 +730,18 @@
          fn get_posix_spawn_addchdir() -> Option<PosixSpawnAddChdirFn> {
              // Our minimum required musl supports this function, so we can just use it.
              Some(libc::posix_spawn_file_actions_addchdir_np)
-@@ -779,8 +798,14 @@
+@@ -764,7 +783,9 @@
+ 
+             if self.get_setsid() {
+                 cfg_select! {
+-                    all(target_os = "linux", target_env = "gnu") => {
++                    // AROS: the terminal on the child's descriptor 0 becomes
++                    // its console, as setsid() then TIOCSCTTY would make it.
++                    any(all(target_os = "linux", target_env = "gnu"), target_os = "aros") => {
+                         flags |= libc::POSIX_SPAWN_SETSID as i32;
+                     }
+                     _ => {
+@@ -779,8 +800,14 @@
              let _env_lock = sys::env::env_read_lock();
              let envp = envp.map(|c| c.as_ptr()).unwrap_or_else(|| *sys::env::environ() as *const _);
  
@@ -746,7 +757,7 @@
              #[cfg(any(target_os = "nto", target_os = "qnx"))]
              let spawn_fn = retrying_libc_posix_spawnp;
  
-@@ -831,7 +856,7 @@
+@@ -831,7 +858,7 @@
  
              let spawn_res = spawn_fn(
                  &mut p.pid,
@@ -755,7 +766,7 @@
                  file_actions.0.get(),
                  attrs.0.get(),
                  self.get_argv().as_ptr() as *const _,
-@@ -841,11 +866,51 @@
+@@ -841,9 +868,43 @@
              #[cfg(any(target_os = "nto", target_os = "qnx"))]
              let spawn_res = spawn_res?;
  
@@ -767,9 +778,9 @@
 +
              cvt_nz(spawn_res)?;
              Ok(Some(p))
-         }
-     }
- 
++        }
++    }
++
 +    /// The settings posix_spawn() cannot honour on AROS. Without fork()
 +    /// there is no point in the child where code of ours could run.
 +    #[cfg(target_os = "aros")]
@@ -791,26 +802,22 @@
 +                ErrorKind::Unsupported,
 +                "AROS has no process groups (CommandExt::process_group)",
 +            ));
-+        }
-+        if self.get_setsid() {
-+            return Err(io::const_error!(
-+                ErrorKind::Unsupported,
-+                "AROS has no sessions (CommandExt::setsid)",
-+            ));
-+        }
+         }
 +        if self.get_chroot().is_some() {
 +            return Err(io::const_error!(ErrorKind::Unsupported, "AROS has no chroot()"));
 +        }
 +        Ok(())
-+    }
-+
-     #[cfg(target_os = "linux")]
-     fn send_pidfd(&self, sock: &crate::sys::net::Socket) {
-         use libc::{CMSG_DATA, CMSG_FIRSTHDR, CMSG_LEN, CMSG_SPACE, SCM_RIGHTS, SOL_SOCKET};
-@@ -957,6 +1022,61 @@
      }
- }
  
+     #[cfg(target_os = "linux")]
+@@ -953,8 +1014,63 @@
+             );
+ 
+             fds[0]
++        }
++    }
++}
++
 +/// Whether posix_spawnp() takes `program` as it is, without a PATH search:
 +/// an AROS name with a volume or directory part.
 +#[cfg(target_os = "aros")]
@@ -849,7 +856,7 @@
 +        if !candidate.contains(&b':') {
 +            let Ok(cwd) = crate::env::current_dir() else { continue };
 +            candidate = join(cwd.as_os_str().as_encoded_bytes(), &candidate);
-+        }
+         }
 +        let Ok(candidate) = crate::ffi::CString::new(candidate) else { continue };
 +        let mut st: libc::stat = unsafe { mem::zeroed() };
 +        if unsafe { libc::stat(candidate.as_ptr(), &mut st) } != 0
@@ -862,14 +869,12 @@
 +            continue;
 +        }
 +        return Ok(candidate);
-+    }
+     }
 +    Err(found_noexec)
-+}
-+
+ }
+ 
  ////////////////////////////////////////////////////////////////////////////////
- // Processes
- ////////////////////////////////////////////////////////////////////////////////
-@@ -1199,8 +1319,10 @@
+@@ -1199,8 +1315,10 @@
          #[cfg(not(target_os = "l4re"))]
          libc::SIGPROF => " (SIGPROF)",
          #[cfg(not(any(target_os = "l4re", target_os = "rtems")))]
@@ -959,7 +964,7 @@
          // pub(crate) use hermit_abi::*;
 --- a/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
 +++ b/library/vendor/libc-0.2.189/src/unix/aros/mod.rs
-@@ -0,0 +1,1191 @@
+@@ -0,0 +1,1190 @@
 +//! Bindings for the AROS C library (posixc.library / stdc.library) and
 +//! pthread.library, as shipped in the AROS SDK.
 +//!
@@ -1978,7 +1983,6 @@
 +    pub fn symlinkat(target: *const c_char, newdirfd: c_int, linkpath: *const c_char) -> c_int;
 +    pub fn fchownat(dirfd: c_int, pathname: *const c_char, owner: crate::uid_t, group: crate::gid_t, flags: c_int) -> c_int;
 +    pub fn lockf(fd: c_int, cmd: c_int, len: off_t) -> c_int;
-+    pub fn ttyname_r(fd: c_int, buf: *mut c_char, buflen: size_t) -> c_int;
 +    pub fn tcsetpgrp(fd: c_int, pgrp: crate::pid_t) -> c_int;
 +    pub fn if_nametoindex(ifname: *const c_char) -> c_uint;
 +    pub fn mmap(addr: *mut c_void, len: size_t, prot: c_int, flags: c_int, fd: c_int, offset: off_t) -> *mut c_void;
@@ -2340,15 +2344,7 @@
      pub fn tcsetpgrp(fd: c_int, pgrp: crate::pid_t) -> c_int;
      pub fn ttyname(fd: c_int) -> *mut c_char;
      #[cfg_attr(
-@@ -1169,6 +1200,7 @@
-         any(target_os = "illumos", target_os = "solaris"),
-         link_name = "__posix_ttyname_r"
-     )]
-+    #[cfg_attr(target_os = "aros", link_name = "aros_rs_ttyname_r")]
-     pub fn ttyname_r(fd: c_int, buf: *mut c_char, buflen: size_t) -> c_int;
-     pub fn unlink(c: *const c_char) -> c_int;
-     #[cfg_attr(
-@@ -1191,12 +1223,14 @@
+@@ -1191,12 +1222,14 @@
          link_name = "pread$UNIX2003"
      )]
      #[cfg_attr(gnu_file_offset_bits64, link_name = "pread64")]
@@ -2363,7 +2359,7 @@
      pub fn pwrite(fd: c_int, buf: *const c_void, count: size_t, offset: off_t) -> ssize_t;
      pub fn umask(mask: mode_t) -> mode_t;
  
-@@ -1213,11 +1247,16 @@
+@@ -1213,11 +1246,16 @@
          all(target_os = "macos", target_arch = "x86"),
          link_name = "killpg$UNIX2003"
      )]
@@ -2380,7 +2376,7 @@
      pub fn munlockall() -> c_int;
  
      #[cfg_attr(
-@@ -1225,6 +1264,7 @@
+@@ -1225,6 +1263,7 @@
          link_name = "mmap$UNIX2003"
      )]
      #[cfg_attr(gnu_file_offset_bits64, link_name = "mmap64")]
@@ -2388,7 +2384,7 @@
      pub fn mmap(
          addr: *mut c_void,
          len: size_t,
-@@ -1237,8 +1277,10 @@
+@@ -1237,8 +1276,10 @@
          all(target_os = "macos", target_arch = "x86"),
          link_name = "munmap$UNIX2003"
      )]
@@ -2399,7 +2395,7 @@
      pub fn if_nametoindex(ifname: *const c_char) -> c_uint;
      pub fn if_indextoname(ifindex: c_uint, ifname: *mut c_char) -> *mut c_char;
  
-@@ -1429,6 +1471,7 @@
+@@ -1429,6 +1470,7 @@
      )]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_getsockopt")]
      #[cfg_attr(gnu_time_bits64, link_name = "__getsockopt64")]
@@ -2407,7 +2403,7 @@
      pub fn getsockopt(
          sockfd: c_int,
          level: c_int,
-@@ -1454,6 +1497,7 @@
+@@ -1454,6 +1496,7 @@
          link_name = "__xnet_getaddrinfo"
      )]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_getaddrinfo")]
@@ -2415,7 +2411,7 @@
      pub fn getaddrinfo(
          node: *const c_char,
          service: *const c_char,
-@@ -1462,8 +1506,11 @@
+@@ -1462,8 +1505,11 @@
      ) -> c_int;
      #[cfg(not(all(target_arch = "powerpc", target_vendor = "nintendo")))]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_freeaddrinfo")]
@@ -2427,7 +2423,7 @@
      pub fn gai_strerror(errcode: c_int) -> *const c_char;
      #[cfg_attr(
          any(
-@@ -1490,6 +1537,7 @@
+@@ -1490,6 +1536,7 @@
      )]
      #[cfg_attr(target_os = "aix", link_name = "_res_init")]
      #[cfg(not(target_os = "l4re"))]
@@ -2435,7 +2431,7 @@
      pub fn res_init() -> c_int;
  
      #[cfg_attr(target_os = "netbsd", link_name = "__gmtime_r50")]
-@@ -1540,6 +1588,7 @@
+@@ -1540,6 +1587,7 @@
      )]
      pub fn mknod(pathname: *const c_char, mode: mode_t, dev: crate::dev_t) -> c_int;
      #[cfg(not(target_os = "espidf"))]
@@ -2443,7 +2439,7 @@
      pub fn gethostname(name: *mut c_char, len: size_t) -> c_int;
      pub fn endservent();
      pub fn getservbyname(name: *const c_char, proto: *const c_char) -> *mut servent;
-@@ -1548,6 +1597,7 @@
+@@ -1548,6 +1596,7 @@
      pub fn setservent(stayopen: c_int);
      pub fn getprotobyname(name: *const c_char) -> *mut protoent;
      pub fn getprotobynumber(proto: c_int) -> *mut protoent;
@@ -2451,7 +2447,7 @@
      pub fn chroot(name: *const c_char) -> c_int;
      #[cfg(target_os = "cygwin")]
      pub fn usleep(secs: useconds_t) -> c_int;
-@@ -1562,12 +1612,14 @@
+@@ -1562,12 +1611,14 @@
          link_name = "send$UNIX2003"
      )]
      #[cfg_attr(target_os = "espidf", link_name = "lwip_send")]
@@ -2466,7 +2462,7 @@
      pub fn recv(socket: c_int, buf: *mut c_void, len: size_t, flags: c_int) -> ssize_t;
      #[cfg_attr(
          all(target_os = "macos", target_arch = "x86"),
-@@ -1634,6 +1686,7 @@
+@@ -1634,6 +1685,7 @@
      #[cfg_attr(target_os = "solaris", link_name = "__sysconf_xpg7")]
      pub fn sysconf(name: c_int) -> c_long;
  
@@ -2474,7 +2470,7 @@
      pub fn mkfifo(path: *const c_char, mode: mode_t) -> c_int;
  
      #[cfg_attr(gnu_file_offset_bits64, link_name = "fseeko64")]
-@@ -2122,6 +2175,7 @@
+@@ -2122,6 +2174,7 @@
      pub fn getline(lineptr: *mut *mut c_char, n: *mut size_t, stream: *mut FILE) -> ssize_t;
  
      #[cfg_attr(gnu_file_offset_bits64, link_name = "lockf64")]
@@ -2482,7 +2478,7 @@
      pub fn lockf(fd: c_int, cmd: c_int, len: off_t) -> c_int;
  
  }
-@@ -2496,6 +2550,9 @@
+@@ -2496,6 +2549,9 @@
      } else if #[cfg(target_os = "haiku")] {
          mod haiku;
          pub use self::haiku::*;

@@ -120,9 +120,10 @@ directories and files without the E bit skipped) and starts the match with
 the Shell path and `C:`, and reports `EACCES` rather than `ENOENT` if the
 changed `PATH` held the name without the E bit.
 `wait`/`try_wait` use `waitpid()` from any thread; `Child::kill` sends the AROS
-break, which the child may ignore. `pre_exec`, `uid`/`gid`/`groups`,
-`process_group`, `setsid` and `chroot` fail with `ErrorKind::Unsupported` and
-a message naming the reason. `Stdio::null()` opens `NIL:`. Pipes are made
+break, which the child may ignore. `setsid` sets `POSIX_SPAWN_SETSID`: the
+terminal on the child's descriptor 0 (a `PTY:` slave) becomes its console.
+`pre_exec`, `uid`/`gid`/`groups`, `process_group` and `chroot` fail with
+`ErrorKind::Unsupported` and a message naming the reason. `Stdio::null()` opens `NIL:`. Pipes are made
 with `pipe2(O_CLOEXEC)`, so a concurrent spawn never inherits them, and
 `output()` reads stdout and stderr with `poll()`, as on Linux. The probe and its
 results are in [`tests/process-spawn`](../tests/process-spawn/README.md).
