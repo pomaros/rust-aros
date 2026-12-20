@@ -12,6 +12,11 @@
   "git": "https://github.com/zed-industries/async-process.git",
   "rev": "0b6d6713570af61806e1e5cb40e0f757cb93fd9d"
  },
+ "async-tar-0.7.0": {
+  "name": "async-tar",
+  "version": "0.7.0",
+  "sha256": "943595197b025ff19fadcca5d6db0ba3d0be059a8de984baa1d52125090e4fe9"
+ },
  "aws-lc-sys-0.45.0": {
   "name": "aws-lc-sys",
   "version": "0.45.0",
