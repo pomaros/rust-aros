@@ -1,6 +1,6 @@
-diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok a/sqlite3/sqlite3.c b/sqlite3/sqlite3.c
---- a/sqlite3/sqlite3.c	2026-10-25 02:03:38
-+++ b/sqlite3/sqlite3.c	2026-10-25 02:03:38
+diff -ruN -x .cargo-checksum.json a/sqlite3/sqlite3.c b/sqlite3/sqlite3.c
+--- a/sqlite3/sqlite3.c	2026-12-21 18:30:33
++++ b/sqlite3/sqlite3.c	2026-12-21 18:30:33
 @@ -41695,6 +41695,21 @@
      got = osPread64(id->h, pBuf, cnt, offset);
      SimulateIOError( got = -1 );
@@ -48,3 +48,23 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
    if( zPath[0]!='/' ){
      char zPwd[SQLITE_MAX_PATHLEN+2];
      if( osGetcwd(zPwd, sizeof(zPwd)-2)==0 ){
+@@ -62151,6 +62184,19 @@
+   }else if( memDb || memJM ){
+     pPager->journalMode = PAGER_JOURNALMODE_MEMORY;
+   }
++#ifdef __AROS__
++  /* AROS: DeleteFile() fails while any other task holds a lock on the
++  ** file, even for a moment (a stat() from a directory watcher, Workbench,
++  ** a file manager), where POSIX unlink() always succeeds. In DELETE mode
++  ** every commit ends by deleting the journal; a failed delete reports
++  ** SQLITE_IOERR_DELETE and the next reader rolls the committed transaction
++  ** back as a hot journal. TRUNCATE ends a commit through the open handle
++  ** instead (an empty journal is not hot), so it does not depend on what
++  ** other tasks do. PRAGMA journal_mode still selects any mode. */
++  else if( !tempFile ){
++    pPager->journalMode = PAGER_JOURNALMODE_TRUNCATE;
++  }
++#endif
+   /* pPager->xBusyHandler = 0; */
+   /* pPager->pBusyHandlerArg = 0; */
+   pPager->xReiniter = xReinit;
