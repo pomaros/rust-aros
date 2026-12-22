@@ -138,7 +138,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +    }
 +
 +    pub struct fd_set {
-+        pub fds_bits: [i32; 2],
++        pub fds_bits: [i32; 32],
 +    }
 +
 +    pub struct passwd {
@@ -659,7 +659,7 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
 +
 +// limits
 +pub const BUFSIZ: c_int = 1024;
-+pub const FD_SETSIZE: c_int = 64;
++pub const FD_SETSIZE: c_int = 1024;
 +pub const FILENAME_MAX: c_int = 256;
 +pub const IOV_MAX: c_int = 16;
 +pub const L_tmpnam: c_int = 256;
