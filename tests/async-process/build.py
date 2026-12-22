@@ -69,7 +69,7 @@ def main():
         # errno is rustix's; the AROS one is the store's 0.3.14.
         'errno="=0.3.14"\n'
         '[patch.crates-io]\n'
-        f'async-process={{path="{store}/async-process-0b6d6713570a"}}\n'
+        f'async-process={{path="{store}/async-process-38a7dba2fd34"}}\n'
         f'rustix={{path="{store}/rustix-1.1.6"}}\n'
         f'libc={{path="{store}/libc-0.2.190"}}\n'
         f'errno={{path="{store}/errno-0.3.14"}}\n')

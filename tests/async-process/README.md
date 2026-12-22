@@ -20,7 +20,7 @@ python3 tests/async-process/build.py --std-build BUILD --store STORE --output NE
 ```
 
 `BUILD` is a `toolchain/build.py` output made with `--sdk` (or use
-`--install-prefix PREFIX`). async-process (Zed's fork, rev `0b6d6713`), rustix
+`--install-prefix PREFIX`). async-process (Zed's fork, rev `38a7dba2`), rustix
 1.1.6, errno 0.3.14 and libc 0.2.190 come from the store; smol 2.0.2,
 async-io 2.6.0, polling 3.11.0 and the rest from the local Cargo registry,
 offline. The SDK must provide `poll()`, `pipe2()`, `eventfd()` and

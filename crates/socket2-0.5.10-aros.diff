@@ -1,0 +1,11 @@
+diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .cargo-ok -x .aros-diff-sha -x .aros-patch.log a/src/sys/unix.rs b/src/sys/unix.rs
+--- a/src/sys/unix.rs	2026-12-22 07:40:35
++++ b/src/sys/unix.rs	2026-12-22 07:40:35
+@@ -370,6 +370,7 @@
+         )
+     ),
+     target_os = "aix",
++    target_os = "aros",
+     target_os = "dragonfly",
+     target_os = "freebsd",
+     target_os = "fuchsia",
