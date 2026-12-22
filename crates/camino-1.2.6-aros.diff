@@ -1,0 +1,26 @@
+diff -ru a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs	2006-07-24 03:21:28
++++ b/src/lib.rs	2026-12-22 03:45:06
+@@ -2223,6 +2223,11 @@
+ /// ```
+ #[derive(Copy, Clone, Debug, Hash, PartialOrd, Ord, PartialEq, Eq)]
+ pub enum Utf8Prefix<'a> {
++    /// AROS volume, device or assign name, without its final colon, e.g. `Work`
++    /// for `Work:Projects`.
++    #[cfg(target_os = "aros")]
++    ArosVolume(&'a str),
++
+     /// Verbatim prefix, e.g., `\\?\cat_pics`.
+     ///
+     /// Verbatim prefixes consist of `\\?\` immediately followed by the given
+@@ -2341,6 +2346,10 @@
+                 Utf8Prefix::UNC(server, share)
+             }
+             Prefix::Disk(drive) => Utf8Prefix::Disk(drive),
++            #[cfg(target_os = "aros")]
++            Prefix::ArosVolume(volume) => {
++                Utf8Prefix::ArosVolume(unsafe { str_assume_utf8(volume) })
++            }
+         }
+     }
+ 

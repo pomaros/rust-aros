@@ -32,6 +32,11 @@
   "version": "0.3.76",
   "sha256": "bb531853791a215d7c62a30daf0dde835f381ab5de4589cfe7c649d2cbe92bd6"
  },
+ "camino-1.2.6": {
+  "name": "camino",
+  "version": "1.2.6",
+  "sha256": "bbbad30e4b4c14a39e3cc8aed085a12a327257c316619c93581e017bc52be591"
+ },
  "cap-primitives-4.0.3": {
   "name": "cap-primitives",
   "version": "4.0.3",
@@ -72,6 +77,11 @@
   "version": "0.2.190",
   "sha256": "ce5d3ddc6d3fa000eb1536d85e147bfe31aacaba692ed6a876f95cb7c855be78"
  },
+ "libc-0.2.191": {
+  "name": "libc",
+  "version": "0.2.191",
+  "sha256": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+ },
  "libsqlite3-sys-0.28.0": {
   "name": "libsqlite3-sys",
   "version": "0.28.0",
@@ -97,10 +107,20 @@
   "version": "0.2.1",
   "sha256": "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
  },
+ "parking_lot_core-0.10.0": {
+  "name": "parking_lot_core",
+  "version": "0.10.0",
+  "sha256": "9cfff060068cc18aa7815010fcaf80c68c7fb9e85fc7f5c0f9bf142c21d19826"
+ },
  "parking_lot_core-0.9.12": {
   "name": "parking_lot_core",
   "version": "0.9.12",
   "sha256": "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
+ },
+ "process-wrap-9.1.0": {
+  "name": "process-wrap",
+  "version": "9.1.0",
+  "sha256": "2e842efad9119158434d193c6682e2ebee4b44d6ad801d7b349623b3f57cdf55"
  },
  "ring-0.17.14": {
   "name": "ring",

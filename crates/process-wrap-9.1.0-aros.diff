@@ -1,0 +1,123 @@
+diff -ru a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml	2006-07-24 03:21:28
++++ b/Cargo.toml	2026-12-22 03:46:57
+@@ -139,7 +139,7 @@
+     "time",
+ ]
+ 
+-[target."cfg(unix)".dependencies.nix]
++[target."cfg(all(unix, not(target_os = \"aros\")))".dependencies.nix]
+ version = "0.31.1"
+ features = [
+     "fs",
+diff -ru a/src/std/core.rs b/src/std/core.rs
+--- a/src/std/core.rs	2006-07-24 03:21:28
++++ b/src/std/core.rs	2026-12-22 03:46:57
+@@ -4,7 +4,7 @@
+ 	process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Output},
+ };
+ 
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "aros")))]
+ use nix::{
+ 	sys::signal::{Signal, kill},
+ 	unistd::Pid,
+@@ -188,7 +188,7 @@
+ 	/// This method is only available on Unix. It doesn't exist on std's `Child`, nor on Tokio's. It
+ 	/// was introduced by command-group to abstract over the signal behaviour between process groups
+ 	/// and unwrapped processes.
+-	#[cfg(unix)]
++	#[cfg(all(unix, not(target_os = "aros")))]
+ 	fn signal(&self, sig: i32) -> Result<()> {
+ 		self.inner().signal(sig)
+ 	}
+@@ -217,12 +217,12 @@
+ 		Child::id(self)
+ 	}
+ 	fn start_kill(&mut self) -> Result<()> {
+-		#[cfg(unix)]
++		#[cfg(all(unix, not(target_os = "aros")))]
+ 		{
+ 			self.signal(Signal::SIGKILL as _)
+ 		}
+ 
+-		#[cfg(not(unix))]
++		#[cfg(any(not(unix), target_os = "aros"))]
+ 		{
+ 			Child::kill(self)
+ 		}
+@@ -233,7 +233,7 @@
+ 	fn wait(&mut self) -> Result<ExitStatus> {
+ 		Child::wait(self)
+ 	}
+-	#[cfg(unix)]
++	#[cfg(all(unix, not(target_os = "aros")))]
+ 	fn signal(&self, sig: i32) -> Result<()> {
+ 		kill(
+ 			Pid::from_raw(i32::try_from(self.id()).map_err(std::io::Error::other)?),
+@@ -290,7 +290,7 @@
+ 	}
+ }
+ 
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "aros")))]
+ fn read2(
+ 	mut out_r: ChildStdout,
+ 	out_v: &mut Vec<u8>,
+@@ -368,6 +368,23 @@
+ 			.map_err(Error::from)
+ 			.map(drop)
+ 	}
++}
++
++// AROS has no process groups or sessions; a second thread reads one of the two
++// pipes, so neither can fill up while the other is being read.
++#[cfg(target_os = "aros")]
++fn read2(
++	mut out_r: ChildStdout,
++	out_v: &mut Vec<u8>,
++	mut err_r: ChildStderr,
++	err_v: &mut Vec<u8>,
++) -> Result<()> {
++	std::thread::scope(|scope| {
++		let err = scope.spawn(move || err_r.read_to_end(err_v).map(drop));
++		let out = out_r.read_to_end(out_v).map(drop);
++		let err = err.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
++		out.and(err)
++	})
+ }
+ 
+ // if you're reading this code and despairing, we'd love
+diff -ru a/src/std.rs b/src/std.rs
+--- a/src/std.rs	2006-07-24 03:21:28
++++ b/src/std.rs	2026-12-22 03:46:57
+@@ -16,13 +16,13 @@
+ #[cfg(all(windows, feature = "job-object"))]
+ #[doc(inline)]
+ pub use job_object::{JobObject, JobObjectChild};
+-#[cfg(all(unix, feature = "process-group"))]
++#[cfg(all(unix, not(target_os = "aros"), feature = "process-group"))]
+ #[doc(inline)]
+ pub use process_group::{ProcessGroup, ProcessGroupChild};
+-#[cfg(all(unix, feature = "process-session"))]
++#[cfg(all(unix, not(target_os = "aros"), feature = "process-session"))]
+ #[doc(inline)]
+ pub use process_session::ProcessSession;
+-#[cfg(all(unix, feature = "reset-sigmask"))]
++#[cfg(all(unix, not(target_os = "aros"), feature = "reset-sigmask"))]
+ #[doc(inline)]
+ pub use reset_sigmask::ResetSigmask;
+ 
+@@ -31,9 +31,9 @@
+ mod creation_flags;
+ #[cfg(all(windows, feature = "job-object"))]
+ mod job_object;
+-#[cfg(all(unix, feature = "process-group"))]
++#[cfg(all(unix, not(target_os = "aros"), feature = "process-group"))]
+ mod process_group;
+-#[cfg(all(unix, feature = "process-session"))]
++#[cfg(all(unix, not(target_os = "aros"), feature = "process-session"))]
+ mod process_session;
+-#[cfg(all(unix, feature = "reset-sigmask"))]
++#[cfg(all(unix, not(target_os = "aros"), feature = "reset-sigmask"))]
+ mod reset_sigmask;
