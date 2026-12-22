@@ -18,20 +18,6 @@
          any(not(backtrace_in_libstd), feature = "backtrace"),
      ))] {
          mod gimli;
---- a/library/panic_unwind/src/lib.rs
-+++ b/library/panic_unwind/src/lib.rs
-@@ -32,6 +32,11 @@
- use core::any::Any;
- 
- cfg_select! {
-+    target_os = "aros" => {
-+        // AROS is unix family but links no unwinder; panics abort.
-+        #[path = "dummy.rs"]
-+        mod imp;
-+    }
-     any(
-         all(target_family = "windows", target_env = "gnu"),
-         target_os = "psp",
 --- a/library/std/build.rs
 +++ b/library/std/build.rs
 @@ -39,6 +39,7 @@
@@ -597,17 +583,6 @@
              _ => PathBuf::from("/tmp"),
          }
      })
---- a/library/std/src/sys/personality/mod.rs
-+++ b/library/std/src/sys/personality/mod.rs
-@@ -14,7 +14,7 @@
- 
- #[cfg(not(any(test, doctest)))]
- cfg_select! {
--    any(target_env = "msvc", target_family = "wasm") => {
-+    any(target_env = "msvc", target_family = "wasm", target_os = "aros") => {
-         // This is required by the compiler to exist (e.g., it's a lang item),
-         // but it's never actually called by the compiler because
-         // __CxxFrameHandler3 (msvc) / __gxx_wasm_personality_v0 (wasm) is the
 --- a/library/std/src/sys/pipe/unix.rs
 +++ b/library/std/src/sys/pipe/unix.rs
 @@ -22,7 +22,8 @@
@@ -887,17 +862,6 @@
  ))]
  pub fn set_name(name: &CStr) {
      unsafe {
---- a/library/unwind/src/lib.rs
-+++ b/library/unwind/src/lib.rs
-@@ -18,7 +18,7 @@
-     target_env = "msvc" => {
-         // Windows MSVC no extra unwinder support needed
-     }
--    any(target_os = "none", target_os = "espidf", target_os = "nuttx") => {
-+    any(target_os = "aros", target_os = "none", target_os = "espidf", target_os = "nuttx") => {
-         // These "unix" family members do not have unwinder.
-     }
-     any(
 --- a/library/vendor/libc-0.2.189/.cargo-checksum.json
 +++ b/library/vendor/libc-0.2.189/.cargo-checksum.json
 @@ -1 +1 @@

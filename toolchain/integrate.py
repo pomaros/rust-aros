@@ -139,7 +139,7 @@ def main():
         stock = package / 'rust-src/lib/rustlib/src/rust'
     inputs = {str(x): digest(x) for x in (compiler, cargo, host / 'bin/rustdoc', HERE / 'channel.json',
               HERE / 'source-files.json', HERE / 'build.py', HERE / 'integrate.py',
-              a.crosstools.resolve() / 'bin/clang', a.collect_aros.resolve(), HERE / 'rust-src-aros.diff', HERE / 'aarch64-unknown-aros.json')}
+              a.crosstools.resolve() / 'bin/clang', a.crosstools.resolve() / 'lib/libunwind.a', a.collect_aros.resolve(), HERE / 'rust-src-aros.diff', HERE / 'aarch64-unknown-aros.json')}
     native_header = HERE / 'include/bsdsocket/native.h'
     inputs[str(native_header)] = digest(native_header)
     inputs.update({str(x): digest(x) for directory in ('net', 'fs', 'sys') for x in (HERE / directory).rglob('*')
@@ -176,13 +176,15 @@ def main():
     for name, expected in {**result['precompiled_std'], **result['precompiled_std_metadata']}.items():
         if digest(target_lib / name) != expected:
             raise RuntimeError('precompiled std changed: ' + name)
-    for name in ('core', 'alloc', 'std', 'panic_abort', 'compiler_builtins', 'libc'):
+    for name in ('core', 'alloc', 'std', 'panic_abort', 'panic_unwind', 'unwind', 'compiler_builtins', 'libc'):
         if sum(x.startswith('lib' + name + '-') for x in result['precompiled_std']) != 1:
             raise RuntimeError('incomplete precompiled std: ' + name)
     if digest(native / 'std-probe.a') != result['archive_sha256']:
         raise RuntimeError('retained std probe archive changed')
     if digest(native / 'libaros_rs_platform.a') != result['native_adapter_archive_sha256']:
         raise RuntimeError('native platform archive changed')
+    if digest(native / 'libunwind.a') != result['unwinder_archive_sha256']:
+        raise RuntimeError('native unwinder archive changed')
     for name, expected in result.get('positional_import_archives', {}).items():
         if digest(native / name) != expected:
             raise RuntimeError('native import archive changed: ' + name)

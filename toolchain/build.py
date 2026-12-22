@@ -133,6 +133,13 @@ def main():
     wrapper = output / "rustc"
     wrapper.write_text("#!/bin/sh\nexec " + shlex.quote(str(compiler)) +
                        " --sysroot " + shlex.quote(str(overlay)) + ' "$@"\n')
+    # std is compiled for unwinding and works with either strategy; only the
+    # aborting runtime itself must be compiled to abort, as in rustc's bootstrap.
+    std_wrapper = output / "rustc-std"
+    std_wrapper.write_text('#!/bin/sh\ncase " $* " in\n*" --crate-name panic_abort "*) exec ' +
+                           shlex.quote(str(wrapper)) + ' "$@" -Cpanic=abort ;;\nesac\nexec ' +
+                           shlex.quote(str(wrapper)) + ' "$@"\n')
+    std_wrapper.chmod(0o755)
     wrapper.chmod(0o755)
     target = output / "aarch64-unknown-aros.json"
     shutil.copyfile(HERE / target.name, target)
@@ -143,11 +150,11 @@ def main():
     for name in ("RUSTC_BOOTSTRAP", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER",
                  "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET"):
         environment.pop(name, None)
-    environment.update(RUSTC=str(wrapper), CARGO_TARGET_DIR=str(output / "target"),
+    environment.update(RUSTC=str(std_wrapper), CARGO_TARGET_DIR=str(output / "target"),
                        CARGO_INCREMENTAL="0", CARGO_HOME=str(output / "cargo-home"),
                        # Installed rlibs must support consumers using fat/thin
                        # LTO as well as ordinary native-object linking.
-                       CARGO_ENCODED_RUSTFLAGS="-C\x1fembed-bitcode=yes")
+                       CARGO_ENCODED_RUSTFLAGS="-C\x1fembed-bitcode=yes\x1f-C\x1fpanic=unwind")
     cfg = run([str(wrapper), "-Zunstable-options", "--print", "cfg", "--target",
                str(target)], env=environment)
     (output / "target-cfg.txt").write_text(cfg)
@@ -158,8 +165,7 @@ def main():
     (probe / "src").mkdir(parents=True)
     (probe / "Cargo.toml").write_text(
         '[package]\nname="aros-integrated-std-probe"\nversion="0.1.0"\n'
-        'edition="2021"\n[lib]\ncrate-type=["staticlib"]\n'
-        '[profile.release]\npanic="abort"\n')
+        'edition="2021"\n[lib]\ncrate-type=["staticlib"]\n')
     probe_source = HERE / ("network-probe.rs" if args.probe == "network" else "probe.rs")
     shutil.copyfile(probe_source, probe / "src/lib.rs")
     command = std_build_command(cargo, sources, probe / "Cargo.toml", target, args.jobs)
@@ -194,7 +200,7 @@ def main():
                 std_metadata[artifact.name] = artifact
             if artifact.suffix == ".a" and message["target"]["name"] == "aros_integrated_std_probe":
                 archives.append(artifact)
-    for required in ("core", "alloc", "std", "panic_abort", "compiler_builtins", "libc"):
+    for required in ("core", "alloc", "std", "panic_abort", "panic_unwind", "unwind", "compiler_builtins", "libc"):
         if sum(p.name.startswith("lib" + required + "-") for p in std_artifacts.values()) != 1:
             raise RuntimeError("expected exactly one target std artifact for " + required)
     std_metadata = {name: path for name, path in std_metadata.items()
@@ -262,11 +268,13 @@ def main():
         native_archive = output / "libaros_rs_platform.a"
         run([str(tools / "llvm-ar"), "rcs", str(native_archive), *adapters],
             log=output / "archive-platform.log")
+        # Landing pads in std refer to the unwinder whatever the strategy.
+        shutil.copyfile(args.crosstools.resolve() / "lib/libunwind.a", output / "libunwind.a")
         native_driver = output / "aarch64-aros-cc"
         native_driver.write_text("#!/bin/sh\nexec " + shlex.join([
             str(tools / "clang"), "--target=aarch64-unknown-aros", "--sysroot=" + str(sdk),
             "-B" + str(args.collect_aros.resolve().parent), "-B" + str(tools)]) +
-            ' "$@" ' + shlex.join(["-L" + str(output), "-laros_rs_platform", *positional_archives]) + "\n")
+            ' "$@" ' + shlex.join(["-L" + str(output), "-laros_rs_platform", "-lunwind", *positional_archives]) + "\n")
         native_driver.chmod(0o755)
         (output / "cargo-config.toml").write_text(
             "[target.aarch64-unknown-aros]\nlinker = " + json.dumps(str(native_driver)) +
@@ -276,9 +284,9 @@ def main():
         (shim / "ld").symlink_to(tools / "ld.lld")
         environment["COMPILER_PATH"] = str(shim)
         binary = output / ("RustNetworkProbe" if args.probe == "network" else "RustStdProbe")
-        command = [str(args.collect_aros.resolve()), "--eh-frame-hdr", "-L" + str(sdk / "lib"),
+        command = [str(args.collect_aros.resolve()), "--eh-frame-hdr", "-L" + str(sdk / "lib"), "-L" + str(output),
                    "-o", str(binary), str(sdk / "lib/startup.o"), str(output / "main.o"),
-                   *adapters, str(archive), "-(", *positional_archives, "-lposixc", "-lstdcio", "-lstdc", "-lpthread",
+                   *adapters, str(archive), "-(", *positional_archives, "-lunwind", "-lposixc", "-lstdcio", "-lstdc", "-lpthread",
                    "-lamiga", "-larossupport", "-llibinit", "-lautoinit", "-ldos",
                    "-lutility", "-lexec", "-)"]
         (output / "link-command.json").write_text(json.dumps(command, indent=2) + "\n")
@@ -298,6 +306,7 @@ def main():
                       collect_aros=str(args.collect_aros.resolve()),
                       resolver_provider="AROS bsdsocket.library vector 136",
                       socket_provider="AROS bsdsocket.library native vector 139",
+                      unwinder_archive_sha256=digest(output / "libunwind.a"),
                       native_adapter_archive_sha256=digest(native_archive),
                       positioned_adapter_sha256=digest(HERE / "fs/positioned.c"),
                       unavailable_adapter_sha256=digest(HERE / "sys/unavailable.c"),
