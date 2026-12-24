@@ -1,7 +1,29 @@
 diff -ruN -x .cargo-checksum.json a/sqlite3/sqlite3.c b/sqlite3/sqlite3.c
 --- a/sqlite3/sqlite3.c	2026-12-21 18:30:33
 +++ b/sqlite3/sqlite3.c	2026-12-21 18:30:33
-@@ -41695,6 +41695,21 @@
+@@ -38434,6 +38434,21 @@
+ # define HAVE_PREAD 1
+ # define HAVE_PWRITE 1
+ #endif
++#ifdef __AROS__
++/* AROS: the write-ahead log keeps its index in shared memory, which AROS does
++** not have between processes. The unix-excl VFS holds the database for this
++** process and keeps the index in its memory, shared by all its connections;
++** a program that needs one database open in several processes names the
++** "unix" VFS and gets the rollback journal. */
++# ifndef SQLITE_DEFAULT_UNIX_VFS
++#  define SQLITE_DEFAULT_UNIX_VFS "unix-excl"
++# endif
++/* One request to the file system each, not a seek, a transfer and a seek. */
++# define HAVE_PREAD 1
++# define HAVE_PWRITE 1
++/* Only sizes the regions of that index; the C library has sysconf() alone. */
++# define getpagesize() 4096
++#endif
+ #if defined(HAVE_PREAD64) && defined(HAVE_PWRITE64)
+ # undef USE_PREAD
+ # define USE_PREAD64 1
+@@ -41695,6 +41710,21 @@
      got = osPread64(id->h, pBuf, cnt, offset);
      SimulateIOError( got = -1 );
  #else
@@ -23,7 +45,7 @@ diff -ruN -x .cargo-checksum.json a/sqlite3/sqlite3.c b/sqlite3/sqlite3.c
      newOffset = lseek(id->h, offset, SEEK_SET);
      SimulateIOError( newOffset = -1 );
      if( newOffset<0 ){
-@@ -45083,6 +45098,24 @@
+@@ -45083,6 +45113,24 @@
    path.nSymlink = 0;
    path.nOut = nOut;
    path.zOut = zOut;
@@ -48,7 +70,7 @@ diff -ruN -x .cargo-checksum.json a/sqlite3/sqlite3.c b/sqlite3/sqlite3.c
    if( zPath[0]!='/' ){
      char zPwd[SQLITE_MAX_PATHLEN+2];
      if( osGetcwd(zPwd, sizeof(zPwd)-2)==0 ){
-@@ -62151,6 +62184,19 @@
+@@ -62151,6 +62199,19 @@
    }else if( memDb || memJM ){
      pPager->journalMode = PAGER_JOURNALMODE_MEMORY;
    }
