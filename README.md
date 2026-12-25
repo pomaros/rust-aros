@@ -11,6 +11,7 @@ and [the Zed port](https://github.com/pomaros/zed) for AROS.
 |---|---|
 | [`toolchain/`](toolchain/README.md) | the pinned official nightly (`channel.json`), the target (`aarch64-unknown-aros.json`), the std patch, the C adapters, `build.py` (builds std and a probe) and `integrate.py` (installs an SDK prefix with `rustc`, `cargo` and the AROS C linker driver) |
 | `crates/` | one `<crate>-<version>-aros.diff` per patched crates.io package (two versions where consumers lock different ones) or git dependency (`<crate>-<commit>`), their pins (`crates.json`: a checksum, or a repository and commit) and `store.py`, which builds the crate store |
+| [`native/`](native/README.md) | the toolchain that runs on AROS itself: `rustc` (the same commit as the official compiler, with a patch and the Cranelift backend), `cargo`, `ld.lld`, `aros-link`, an assembler and rust-analyzer's macro server |
 
 ## Building the SDK
 
@@ -29,6 +30,12 @@ python3 crates/store.py --output STORE
 and `aros-official-rust.json`, which records every input and output hash. An
 application builds with Cargo through that prefix and points its
 `[patch.crates-io]` entries for the patched crates at `STORE/<crate>-<version>`.
+
+## Compiling on AROS
+
+The SDK above is a cross toolchain, and its compiler is the official one without changes.
+[`native/`](native/README.md) uses it to build a second toolchain, whose programs run on AROS. The `rustc` of that
+one is patched: it is the same commit with changes for AROS as a host and with the Cranelift backend in place of LLVM.
 
 ## Other architectures
 
@@ -73,8 +80,9 @@ the AROS backend with real Mio reactors and defines its separate guest gate.
 
 ## License
 
-MIT for this project's files; the files derived from the AROS tree's Rust
-port stay under the AROS Public License 1.1. [NOTICE](NOTICE) lists them.
+MIT for this project's files; the files derived from the AROS tree (its Rust
+port and `collect-aros`) stay under the AROS Public License 1.1.
+[NOTICE](NOTICE) lists them.
 
 To regenerate one dependency without copying the complete store, use
 `python3 crates/store.py --crate NAME-VERSION --output NEW_DIRECTORY` with the

@@ -1,0 +1,22 @@
+# Copyright (c) 2026 John Knipper
+# SPDX-License-Identifier: MIT
+# The AROS ports of the crates in cargo's graph: directories of the crate store; $SRC is cargo's sources.
+[patch.crates-io]
+libc = { path = "libc-0.2.191" }
+errno = { path = "errno-0.3.14" }
+getrandom = { path = "getrandom-0.4.3" }
+getrandom03 = { package = "getrandom", path = "getrandom-0.3.4" }
+getrandom02 = { package = "getrandom", path = "getrandom-0.2.17" }
+memmap2 = { path = "memmap2-0.9.10" }
+parking_lot_core = { path = "parking_lot_core-0.9.12" }
+rustix = { path = "rustix-1.1.6" }
+socket2 = { path = "socket2-0.6.5" }
+tempfile = { path = "tempfile-3.27.0" }
+url = { path = "url-2.5.9" }
+home = { path = "$SRC/crates/home" }
+curl = { path = "curl-0.4.50" }
+curl-sys = { path = "curl-sys-0.4.90+curl-8.21.0" }
+filetime = { path = "filetime-0.2.29" }
+jobserver = { path = "jobserver-0.1.34" }
+libgit2-sys = { path = "libgit2-sys-0.18.7+1.9.6" }
+libsqlite3-sys = { path = "libsqlite3-sys-0.38.1" }

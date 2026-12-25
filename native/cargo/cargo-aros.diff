@@ -1,0 +1,387 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 6d8001085cb9d641e50bfa055ed19e89d423031d..79960467334d562f316f4c1b70cfd405a384a89b 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -51,7 +51,8 @@ filetime = "0.2.27"
+ flate2 = { version = "1.1.9", default-features = false, features = ["zlib-rs"] }
+ futures = { version = "0.3.32", default-features = false, features = ["std", "executor", "async-await"]}
+ futures-timer = "3.0.3"
+-git2 = { version = "0.21.0", features = ["https", "ssh"] }
++# AROS: git2-curl carries http and https; libssh2 and OpenSSL have no port.
++git2 = { version = "0.21.0", features = ["cred"] }
+ git2-curl = "0.22.0"
+ # When updating this, also see if `gix-transport` further down needs updating or some auth-related tests will fail.
+ gix = { version = "0.85.0", default-features = false, features = ["sha1", "progress-tree", "parallel", "dirwalk", "status"] }
+@@ -173,7 +174,7 @@ clap = { workspace = true, features = ["wrap_help"] }
+ clap_complete.workspace = true
+ color-print.workspace = true
+ crates-io.workspace = true
+-curl = { workspace = true, features = ["http2"] }
++curl.workspace = true
+ curl-sys.workspace = true
+ filetime.workspace = true
+ flate2.workspace = true
+@@ -296,3 +297,15 @@ http-transport-reqwest = ["gix/blocking-http-transport-reqwest"]
+ 
+ [lints]
+ workspace = true
++
++[profile.release]
++# The AROS linker keeps every section, so unused code has to go before linking.
++lto = "fat"
++codegen-units = 1
++
++# Same program, built faster.
++[profile.quick]
++inherits = "release"
++lto = "off"
++codegen-units = 16
++opt-level = 1
+diff --git a/crates/cargo-util/src/paths.rs b/crates/cargo-util/src/paths.rs
+index a82742098025b285bc71265b21ddbc2da3244a82..fe7436a304a949935db7378cfc6f4e8f98bcefd2 100644
+--- a/crates/cargo-util/src/paths.rs
++++ b/crates/cargo-util/src/paths.rs
+@@ -109,6 +109,14 @@ pub fn normalize_path(path: &Path) -> PathBuf {
+                     }
+                 }
+             }
++            // DOS has no `.` and `..`: they are ordinary names to std there, but
++            // manifests, configuration and the command line are written with them.
++            Component::Normal(c) if cfg!(target_os = "aros") && c == "." => {}
++            Component::Normal(c) if cfg!(target_os = "aros") && c == ".." => {
++                if ret.ends_with(Component::ParentDir) || (!ret.pop() && !ret.has_root()) {
++                    ret.push(Component::ParentDir);
++                }
++            }
+             Component::Normal(c) => {
+                 ret.push(c);
+             }
+@@ -117,6 +125,45 @@ pub fn normalize_path(path: &Path) -> PathBuf {
+     ret
+ }
+ 
++/// A path from the command line, the environment or a configuration file, as the
++/// system can open it: normalized on AROS, where DOS has no `.` and `..`, and
++/// unchanged elsewhere, where the system resolves them (with symbolic links).
++pub fn system_path(path: PathBuf) -> PathBuf {
++    if cfg!(target_os = "aros") {
++        normalize_path(&path)
++    } else {
++        path
++    }
++}
++
++/// The directories of a `PATH` value.
++///
++/// Same as [`std::env::split_paths`], except on AROS: an AROS `PATH` holds DOS
++/// paths separated by `;`, but the one the C library makes for a program started
++/// from a Shell holds Unix paths (`/SYS/C:/Work/bin`).
++pub fn split_search_path(path: &OsStr) -> Vec<PathBuf> {
++    #[cfg(target_os = "aros")]
++    {
++        use std::os::unix::ffi::OsStrExt;
++        let bytes = path.as_bytes();
++        if bytes.starts_with(b"/") && !bytes.contains(&b';') {
++            return bytes
++                .split(|&b| b == b':')
++                .filter_map(|dir| dir.strip_prefix(b"/"))
++                .filter(|dir| !dir.is_empty())
++                .map(|dir| {
++                    let (volume, rest) = match dir.iter().position(|&b| b == b'/') {
++                        Some(n) => (&dir[..n], &dir[n + 1..]),
++                        None => (dir, &b""[..]),
++                    };
++                    PathBuf::from(OsStr::from_bytes(&[volume, b":", rest].concat()))
++                })
++                .collect();
++        }
++    }
++    env::split_paths(path).collect()
++}
++
+ /// Returns the absolute path of where the given executable is located based
+ /// on searching the `PATH` environment variable.
+ ///
+@@ -124,7 +171,7 @@ pub fn normalize_path(path: &Path) -> PathBuf {
+ pub fn resolve_executable(exec: &Path) -> Result<PathBuf> {
+     if exec.components().count() == 1 {
+         let paths = env::var_os("PATH").ok_or_else(|| anyhow::format_err!("no PATH"))?;
+-        let candidates = env::split_paths(&paths).flat_map(|path| {
++        let candidates = split_search_path(&paths).into_iter().flat_map(|path| {
+             let candidate = path.join(&exec);
+             let with_exe = if env::consts::EXE_EXTENSION.is_empty() {
+                 None
+diff --git a/crates/home/src/env.rs b/crates/home/src/env.rs
+index 8c393a2a06590fb7ab682f43aae171a4bdbab1af..44866847035271322296c7548e682ccb41ae11f9 100644
+--- a/crates/home/src/env.rs
++++ b/crates/home/src/env.rs
+@@ -30,6 +30,15 @@ pub trait Env {
+ pub struct OsEnv;
+ impl Env for OsEnv {
+     fn home_dir(&self) -> Option<PathBuf> {
++        // Without `HOME`, the user's directory is the assign `HOME:`.
++        #[cfg(target_os = "aros")]
++        return Some(
++            std::env::var_os("HOME")
++                .filter(|home| !home.is_empty())
++                .unwrap_or_else(|| "HOME:".into())
++                .into(),
++        );
++        #[cfg(not(target_os = "aros"))]
+         std::env::home_dir()
+     }
+     fn current_dir(&self) -> io::Result<PathBuf> {
+diff --git a/src/bin/cargo/main.rs b/src/bin/cargo/main.rs
+index 77dd77c82ac60e353aad786afdecf61d3c734e33..2f2ba01b3117a7d2ec6a815174c447253ec48ba8 100644
+--- a/src/bin/cargo/main.rs
++++ b/src/bin/cargo/main.rs
+@@ -343,7 +343,7 @@ fn is_executable<P: AsRef<Path>>(path: P) -> bool {
+ 
+ fn search_directories(gctx: &GlobalContext) -> Vec<PathBuf> {
+     let mut path_dirs = if let Some(val) = gctx.get_env_os("PATH") {
+-        env::split_paths(&val).collect()
++        cargo_util::paths::split_search_path(&val)
+     } else {
+         vec![]
+     };
+@@ -366,6 +366,14 @@ fn search_directories(gctx: &GlobalContext) -> Vec<PathBuf> {
+     path_dirs
+ }
+ 
++/// The C startup code runs `main()` on a stack of at least this size, whatever
++/// the Shell's `Stack` is: the resolver and the TOML parser recurse as they do
++/// on systems with 8 MiB stacks.
++#[cfg(target_os = "aros")]
++#[used]
++#[unsafe(no_mangle)]
++static __stack: libc::c_ulong = 8 * 1024 * 1024;
++
+ /// Initialize libgit2.
+ #[tracing::instrument(skip_all)]
+ fn init_git() {
+diff --git a/src/context/mod.rs b/src/context/mod.rs
+index 146bf1d52ebafbac477c71fab1c3dd641604cf7c..a67c03c12272c0e348a67cdcacb3490c2439d9d0 100644
+--- a/src/context/mod.rs
++++ b/src/context/mod.rs
+@@ -716,7 +716,7 @@ impl GlobalContext {
+                 )
+             }
+ 
+-            Ok(Some(Filesystem::new(self.cwd.join(dir))))
++            Ok(Some(Filesystem::new(paths::system_path(self.cwd.join(dir)))))
+         } else if let Some(val) = &self.build_config()?.target_dir {
+             let path = val.resolve_path(self);
+ 
+@@ -1057,7 +1057,7 @@ impl GlobalContext {
+     fn string_to_path(&self, value: &str, definition: &Definition) -> PathBuf {
+         let is_path = value.contains('/') || (cfg!(windows) && value.contains('\\'));
+         if is_path {
+-            definition.root(self.cwd()).join(value)
++            paths::system_path(definition.root(self.cwd()).join(value))
+         } else {
+             // A pathless name.
+             PathBuf::from(value)
+@@ -1803,7 +1803,7 @@ impl GlobalContext {
+             Some(tool_path) => {
+                 let maybe_relative = tool_path.contains('/') || tool_path.contains('\\');
+                 let path = if maybe_relative {
+-                    self.cwd.join(tool_path)
++                    paths::system_path(self.cwd.join(tool_path))
+                 } else {
+                     PathBuf::from(tool_path)
+                 };
+@@ -1820,7 +1820,8 @@ impl GlobalContext {
+     ///
+     /// 1. From an environment variable matching the tool name (such as `RUSTC`).
+     /// 2. From the given config value (which is usually something like `build.rustc`).
+-    /// 3. Finds the tool in the PATH environment variable.
++    /// 3. On AROS, the directory of the running cargo.
++    /// 4. Finds the tool in the PATH environment variable.
+     ///
+     /// This is intended for tools that are rustup proxies. If you need to get
+     /// a tool that is not a rustup proxy, use `maybe_get_tool` instead.
+@@ -1870,6 +1871,16 @@ impl GlobalContext {
+                     .join(&tool_exe);
+                 toolchain_exe.exists().then_some(toolchain_exe)
+             })
++            // AROS has no rustup and no fixed place in the Shell's path for a
++            // toolchain: the tools of the directory cargo was started from belong to it.
++            .or_else(|| {
++                if !cfg!(target_os = "aros") {
++                    return None;
++                }
++                let exe = env::current_exe().ok()?;
++                let tool = exe.canonicalize().unwrap_or(exe).with_file_name(tool_str);
++                tool.is_file().then_some(tool)
++            })
+             .unwrap_or_else(|| PathBuf::from(tool_str))
+     }
+ 
+diff --git a/src/context/path.rs b/src/context/path.rs
+index a2f1f22eda393679117f0125a7c51d5f6bb1d6b5..494a102151cbf8a1088848a5e0ec5127d5409a5f 100644
+--- a/src/context/path.rs
++++ b/src/context/path.rs
+@@ -1,4 +1,5 @@
+ use super::{GlobalContext, StringList, Value};
++use cargo_util::paths;
+ use regex::Regex;
+ use serde::{Deserialize, de::Error};
+ use std::path::PathBuf;
+@@ -30,7 +31,7 @@ impl ConfigRelativePath {
+     /// This will always return an absolute path where it's relative to the
+     /// location for configuration for this value.
+     pub fn resolve_path(&self, gctx: &GlobalContext) -> PathBuf {
+-        self.0.definition.root(gctx.cwd()).join(&self.0.val)
++        paths::system_path(self.0.definition.root(gctx.cwd()).join(&self.0.val))
+     }
+ 
+     /// Same as [`Self::resolve_path`] but will make string replacements
+@@ -72,7 +73,9 @@ impl ConfigRelativePath {
+             });
+         }
+ 
+-        Ok(self.0.definition.root(gctx.cwd()).join(&value))
++        Ok(paths::system_path(
++            self.0.definition.root(gctx.cwd()).join(&value),
++        ))
+     }
+ 
+     /// Resolves this configuration-relative path to either an absolute path or
+diff --git a/src/ops/cargo_install.rs b/src/ops/cargo_install.rs
+index e1d38ffded257462ade13d596b074eff24296b6c..7ff7f24d8897e9eb128d86ebb70a90bc23023d27 100644
+--- a/src/ops/cargo_install.rs
++++ b/src/ops/cargo_install.rs
+@@ -846,7 +846,7 @@ pub fn install(
+         // Print a warning that if this directory isn't in PATH that they won't be
+         // able to run these commands.
+         let path = gctx.get_env_os("PATH").unwrap_or_default();
+-        let dst_in_path = env::split_paths(&path).any(|path| path == dst);
++        let dst_in_path = paths::split_search_path(&path).iter().any(|path| *path == dst);
+ 
+         if !dst_in_path {
+             gctx.shell().warn(&format!(
+diff --git a/src/ops/cargo_run.rs b/src/ops/cargo_run.rs
+index ef00c24d1b5beb3f8d0d7af823cc5e187127cb06..0f2870a4cdd2b1395ce3b75716c6b30590047762 100644
+--- a/src/ops/cargo_run.rs
++++ b/src/ops/cargo_run.rs
+@@ -100,6 +100,8 @@ pub fn run(
+         env: _env,
+     } = &compile.binaries[0];
+     let exe = match path.strip_prefix(gctx.cwd()) {
++        // A name alone would be searched for in the path, and `./` is not DOS.
++        Ok(_) if cfg!(target_os = "aros") => path.to_path_buf(),
+         Ok(path) if path.file_name() == Some(path.as_os_str()) => Path::new(".").join(path),
+         Ok(path) => path.to_path_buf(),
+         Err(_) => path.to_path_buf(),
+diff --git a/src/util/command_prelude.rs b/src/util/command_prelude.rs
+index 6081f4aefd7541130fd5dbd3fa91e4b1e21e457e..3fb80ed78e0e24cde3138ad57968990b8e8dfe3b 100644
+--- a/src/util/command_prelude.rs
++++ b/src/util/command_prelude.rs
+@@ -625,7 +625,7 @@ pub trait ArgMatchesExt {
+ 
+     /// Returns value of the `name` command-line argument as an absolute path
+     fn value_of_path(&self, name: &str, gctx: &GlobalContext) -> Option<PathBuf> {
+-        self._value_of(name).map(|path| gctx.cwd().join(path))
++        self._value_of(name).map(|path| paths::system_path(gctx.cwd().join(path)))
+     }
+ 
+     fn root_manifest(&self, gctx: &GlobalContext) -> CargoResult<PathBuf> {
+diff --git a/src/util/flock.rs b/src/util/flock.rs
+index 14a2fde58559aa62d00bbe34f9b32e5cd0ca072e..43cc52f8bf0372bbfc3e01e16aa1955ab54daafc 100644
+--- a/src/util/flock.rs
++++ b/src/util/flock.rs
+@@ -488,7 +488,7 @@ fn error_unsupported(err: &std::io::Error) -> bool {
+ 
+ // This is the one place allowed to call `std::fs::File` lock methods.
+ // Everything else goes through this shim.
+-#[cfg(not(target_os = "solaris"))]
++#[cfg(not(any(target_os = "solaris", target_os = "aros")))]
+ #[expect(
+     clippy::disallowed_methods,
+     reason = "the OS doesn't need the fcntl shim"
+@@ -517,6 +517,52 @@ mod imp {
+     }
+ }
+ 
++/// `flock()` of posixc.library, which std does not use on AROS.
++#[cfg(target_os = "aros")]
++mod imp {
++    use super::*;
++    use std::os::unix::io::AsRawFd;
++
++    fn flock(file: &File, operation: libc::c_int) -> io::Result<()> {
++        // SAFETY: the descriptor is open for the whole call.
++        if unsafe { libc::flock(file.as_raw_fd(), operation) } == 0 {
++            Ok(())
++        } else {
++            Err(io::Error::last_os_error())
++        }
++    }
++
++    fn try_flock(file: &File, operation: libc::c_int) -> Result<(), TryLockError> {
++        flock(file, operation | libc::LOCK_NB).map_err(|e| {
++            if e.kind() == io::ErrorKind::WouldBlock {
++                TryLockError::WouldBlock
++            } else {
++                TryLockError::Error(e)
++            }
++        })
++    }
++
++    pub fn try_lock_exclusive(file: &File) -> Result<(), TryLockError> {
++        try_flock(file, libc::LOCK_EX)
++    }
++
++    pub fn lock_exclusive(file: &File) -> io::Result<()> {
++        flock(file, libc::LOCK_EX)
++    }
++
++    pub fn try_lock_shared(file: &File) -> Result<(), TryLockError> {
++        try_flock(file, libc::LOCK_SH)
++    }
++
++    pub fn lock_shared(file: &File) -> io::Result<()> {
++        flock(file, libc::LOCK_SH)
++    }
++
++    pub fn unlock(file: &File) -> io::Result<()> {
++        flock(file, libc::LOCK_UN)
++    }
++}
++
+ #[cfg(target_os = "solaris")]
+ mod imp {
+     use super::*;
+diff --git a/src/util/network/http.rs b/src/util/network/http.rs
+index 0aa44a67ff8916429d880d5ce65974b6b152318d..e4911fc4a216ff046d52b8e105dd20cb64c20853 100644
+--- a/src/util/network/http.rs
++++ b/src/util/network/http.rs
+@@ -80,7 +80,9 @@ impl HandleConfiguration {
+         } else {
+             format!("cargo/{}", crate::version())
+         };
+-        let multiplexing = http.multiplexing.unwrap_or(true);
++        // A libcurl without nghttp2 (the one of AROS) refuses the option.
++        let multiplexing =
++            http.multiplexing.unwrap_or(true) && curl::Version::get().feature_http2();
+         let mut handle = HandleConfiguration {
+             proxy: None,
+             cainfo: None,
+diff --git a/src/workspace/global_cache_tracker.rs b/src/workspace/global_cache_tracker.rs
+index 27adaa615eb51da1624aca4c1a6d78aa6e8de105..20777fb45211194c1ccaa671d342c3b429f475b3 100644
+--- a/src/workspace/global_cache_tracker.rs
++++ b/src/workspace/global_cache_tracker.rs
+@@ -355,7 +355,13 @@ impl GlobalCacheTracker {
+         // provide user feedback) rather than blocking inside sqlite
+         // (which by default has a short timeout).
+         let db_path = gctx.assert_package_cache_locked(CacheLockMode::DownloadExclusive, &db_path);
++        #[cfg(not(target_os = "aros"))]
+         let mut conn = Connection::open(db_path)?;
++        // SQLite for AROS keeps a database for one process unless told otherwise;
++        // several cargo processes share this one.
++        #[cfg(target_os = "aros")]
++        let mut conn =
++            Connection::open_with_flags_and_vfs(db_path, rusqlite::OpenFlags::default(), "unix")?;
+         conn.pragma_update(None, "foreign_keys", true)?;
+         sqlite::migrate(&mut conn, &migrations())?;
+         Ok(GlobalCacheTracker {

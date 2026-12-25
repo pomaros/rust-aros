@@ -1,0 +1,558 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 63d96ff2a62acadafea42ae97f58cc568d5eaef7..64de8547d89f89d68c0a59305669e7c89e4bb624 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,89 +1,19 @@
++# Reduced workspace: the compiler with the Cranelift backend linked in
++# (path dependencies become members by themselves).
+ [workspace]
+ resolver = "2"
+-members = [
+-# tidy-alphabetical-start
+-  "compiler/rustc",
+-  "src/build_helper",
+-  "src/rustc-std-workspace/rustc-std-workspace-alloc",
+-  "src/rustc-std-workspace/rustc-std-workspace-core",
+-  "src/rustc-std-workspace/rustc-std-workspace-std",
+-  "src/rustdoc-json-types",
+-  "src/shim_utils",
+-  "src/tools/build-manifest",
+-  "src/tools/bump-stage0",
+-  "src/tools/cargotest",
+-  "src/tools/clippy",
+-  "src/tools/clippy/clippy_dev",
+-  "src/tools/collect-license-metadata",
+-  "src/tools/compiletest",
+-  "src/tools/coverage-dump",
+-  "src/tools/features-status-dump",
+-  "src/tools/generate-copyright",
+-  "src/tools/generate-windows-sys",
+-  "src/tools/html-checker",
+-  "src/tools/jsondocck",
+-  "src/tools/jsondoclint",
+-  "src/tools/linkchecker",
+-  "src/tools/lint-docs",
+-  "src/tools/lld-wrapper",
+-  "src/tools/llvm-bitcode-linker",
+-  "src/tools/miri",
+-  "src/tools/miri/cargo-miri",
+-  "src/tools/miropt-test-tools",
+-  "src/tools/opt-dist",
+-  "src/tools/remote-test-client",
+-  "src/tools/remote-test-server",
+-  "src/tools/replace-version-placeholder",
+-  "src/tools/run-make-support",
+-  "src/tools/rust-installer",
+-  "src/tools/rustdoc",
+-  "src/tools/rustdoc-gui-test",
+-  "src/tools/rustdoc-themes",
+-  "src/tools/rustfmt",
+-  "src/tools/test-float-parse",
+-  "src/tools/tidy",
+-  "src/tools/tier-check",
+-  "src/tools/unicode-table-generator",
+-  "src/tools/unstable-book-gen",
+-  "src/tools/wasm-component-ld",
+-  "src/tools/x",
+-# tidy-alphabetical-end
+-]
++members = ["compiler/rustc"]
++exclude = ["compiler/rustc_codegen_gcc"]
+ 
+-exclude = [
+-  "build",
+-  "compiler/rustc_codegen_cranelift",
+-  "compiler/rustc_codegen_gcc",
+-  "src/bootstrap",
+-  "tests/rustdoc-gui",
+-  # HACK(eddyb) This hardcodes the fact that our CI uses `/checkout/obj`.
+-  "obj",
+-]
+-
+-# These are very thin wrappers around executing lld with the right binary name.
+-# Basically nothing within them can go wrong without having been explicitly logged anyway.
+-# We ship these in every rustc tarball and even after compression they add up
+-# to around 0.6MB of data every user needs to download (and 15MB on disk).
+-[profile.release.package.lld-wrapper]
+-debug = 0
+-strip = true
+-[profile.release.package.wasm-component-ld-wrapper]
++[profile.release]
+ debug = 0
+-strip = true
+-
+-# Bigint libraries are slow without optimization, speed up testing
+-[profile.dev.package.test-float-parse]
+-opt-level = 3
+-
+-# Speed up the binary as much as possible
+-[profile.release.package.test-float-parse]
+-opt-level = 3
++# The AROS linker keeps every section, so unused code has to go before linking.
++lto = "fat"
+ codegen-units = 1
+-# FIXME: LTO cannot be enabled for binaries in a workspace
+-# <https://github.com/rust-lang/cargo/issues/9330>
+-# lto = true
+-
+-# If you want to use a crate with local modifications, you can set a path or git dependency here.
+-# For git dependencies, also add your source to ALLOWED_SOURCES in src/tools/tidy/src/extdeps.rs.
+-#[patch.crates-io]
+ 
++# Same program, built in a third of the time.
++[profile.quick]
++inherits = "release"
++lto = "off"
++codegen-units = 16
++opt-level = 2
+diff --git a/compiler/rustc/Cargo.toml b/compiler/rustc/Cargo.toml
+index 19a9a7913c9eec8ece24952fa0403e156c94d0a3..dc971057cf57b9361df4f870a2e8d307a3ae5361 100644
+--- a/compiler/rustc/Cargo.toml
++++ b/compiler/rustc/Cargo.toml
+@@ -22,11 +22,6 @@ rustc_public_bridge = { path = "../rustc_public_bridge" }
+ 
+ # Pin these to avoid pulling in a package with a binary blob
+ # <https://github.com/rust-lang/rust/pull/136395#issuecomment-2692769062>
+-[target.'cfg(target_os = "wasi")'.dependencies]
+-getrandom = "=0.3.3"
+-wasi = "=0.14.2"
+-
+-
+ [dependencies.tikv-jemalloc-sys]
+ version = "0.6.1"
+ optional = true
+diff --git a/compiler/rustc_codegen_cranelift/Cargo.toml b/compiler/rustc_codegen_cranelift/Cargo.toml
+index ca03be20cd100a8fbc77223c5a7fdb095ad0e5d7..f54ff6377a8cf802bb6eb3b1c7be5334f749ef8d 100644
+--- a/compiler/rustc_codegen_cranelift/Cargo.toml
++++ b/compiler/rustc_codegen_cranelift/Cargo.toml
+@@ -4,47 +4,43 @@ version = "0.1.0"
+ edition = "2024"
+ 
+ [lib]
+-crate-type = ["dylib"]
++crate-type = ["rlib"]
+ 
+ [dependencies]
++# The compiler crates are built from this tree: AROS has no rustc-dev component.
++rustc_abi = { path = "../rustc_abi" }
++rustc_ast = { path = "../rustc_ast" }
++rustc_codegen_ssa = { path = "../rustc_codegen_ssa" }
++rustc_const_eval = { path = "../rustc_const_eval" }
++rustc_data_structures = { path = "../rustc_data_structures" }
++rustc_errors = { path = "../rustc_errors" }
++rustc_hir = { path = "../rustc_hir" }
++rustc_index = { path = "../rustc_index" }
++rustc_log = { path = "../rustc_log" }
++rustc_middle = { path = "../rustc_middle" }
++rustc_session = { path = "../rustc_session" }
++rustc_span = { path = "../rustc_span" }
++rustc_structures = { path = "../rustc_structures" }
++rustc_symbol_mangling = { path = "../rustc_symbol_mangling" }
++rustc_target = { path = "../rustc_target" }
+ # These have to be in sync with each other
+-cranelift-codegen = { version = "0.135.0", default-features = false, features = ["std", "timing", "unwind", "all-native-arch"] }
++cranelift-codegen = { version = "0.135.0", default-features = false, features = ["std", "timing", "unwind", "arm64"] }
+ cranelift-frontend = { version = "0.135.0" }
+ cranelift-module = { version = "0.135.0" }
+ cranelift-native = { version = "0.135.0" }
+-cranelift-jit = { version = "0.135.0", optional = true }
+ cranelift-object = { version = "0.135.0", default-features = false }
+ target-lexicon = "0.13"
+ gimli = { version = "0.33", default-features = false, features = ["write"] }
+ object = { version = "0.39.1", default-features = false, features = ["std", "read_core", "write", "archive", "coff", "elf", "macho", "pe"] }
+ 
+ indexmap = "2.0.0"
+-libloading = { version = "0.9.0", optional = true }
+ smallvec = "1.8.1"
+ 
+-# Uncomment to use an unreleased version of cranelift
+-#[patch.crates-io]
+-#cranelift-codegen = { git = "https://github.com/bytecodealliance/wasmtime.git", branch = "release-48.0.0" }
+-#cranelift-frontend = { git = "https://github.com/bytecodealliance/wasmtime.git", branch = "release-48.0.0" }
+-#cranelift-module = { git = "https://github.com/bytecodealliance/wasmtime.git", branch = "release-48.0.0" }
+-#cranelift-native = { git = "https://github.com/bytecodealliance/wasmtime.git", branch = "release-48.0.0" }
+-#cranelift-jit = { git = "https://github.com/bytecodealliance/wasmtime.git", branch = "release-48.0.0" }
+-#cranelift-object = { git = "https://github.com/bytecodealliance/wasmtime.git", branch = "release-48.0.0" }
+-
+-# Uncomment to use local checkout of cranelift
+-#cranelift-codegen = { path = "../wasmtime/cranelift/codegen" }
+-#cranelift-frontend = { path = "../wasmtime/cranelift/frontend" }
+-#cranelift-module = { path = "../wasmtime/cranelift/module" }
+-#cranelift-native = { path = "../wasmtime/cranelift/native" }
+-#cranelift-jit = { path = "../wasmtime/cranelift/jit" }
+-#cranelift-object = { path = "../wasmtime/cranelift/object" }
+-
+-#gimli = { path = "../" }
+ 
+ [features]
+ # Enable features not ready to be enabled when compiling as part of rustc
+ unstable-features = ["jit", "inline_asm_sym"]
+-jit = ["cranelift-jit", "libloading"]
++jit = []
+ inline_asm_sym = []
+ unwinding = [] # Not yet included in unstable-features for performance reasons
+ 
+diff --git a/compiler/rustc_codegen_cranelift/src/global_asm.rs b/compiler/rustc_codegen_cranelift/src/global_asm.rs
+index c5b164b8e9ccea80f20c3b3e4d29ec84236d8097..49dc1be8708a990e7c1d3c75cae6d6c66b37c94e 100644
+--- a/compiler/rustc_codegen_cranelift/src/global_asm.rs
++++ b/compiler/rustc_codegen_cranelift/src/global_asm.rs
+@@ -189,6 +189,25 @@ fn codegen_global_asm_inner<'tcx>(
+     }
+ }
+ 
++/// The assembler beside the linker. Without an LLVM backend to assemble with (AROS)
++/// it belongs to the installation, where the linker is found the same way.
++fn toolchain_assembler(sess: &Session) -> PathBuf {
++    let assembler = crate::toolchain::get_toolchain_binary(sess, "as");
++    if USE_GNU_AS && assembler.components().count() == 1 {
++        for dir in sess.get_tools_search_paths(false) {
++            let candidate = dir.join(&assembler);
++            if candidate.is_file() {
++                return candidate;
++            }
++        }
++    }
++    assembler
++}
++
++/// Give the assembly to an assembler, not to a second rustc with its LLVM backend.
++const USE_GNU_AS: bool =
++    option_env!("CG_CLIF_FORCE_GNU_AS").is_some() || cfg!(target_os = "aros");
++
+ #[derive(Debug)]
+ pub(crate) struct GlobalAsmConfig {
+     assembler: PathBuf,
+@@ -198,7 +217,7 @@ pub(crate) struct GlobalAsmConfig {
+ impl GlobalAsmConfig {
+     pub(crate) fn new(sess: &Session) -> Self {
+         GlobalAsmConfig {
+-            assembler: crate::toolchain::get_toolchain_binary(sess, "as"),
++            assembler: toolchain_assembler(sess),
+             target: match &sess.opts.target_triple {
+                 rustc_target::spec::TargetTuple::TargetTuple(tuple) => tuple.clone(),
+                 rustc_target::spec::TargetTuple::TargetJson { path_for_rustdoc, .. } => {
+@@ -225,13 +244,13 @@ pub(crate) fn compile_global_asm(
+     global_asm.push('\n');
+ 
+     // Assemble `global_asm`
+-    if option_env!("CG_CLIF_FORCE_GNU_AS").is_some() {
++    if USE_GNU_AS {
+         let mut child = Command::new(&config.assembler)
+             .arg("-o")
+             .arg(&global_asm_object_file)
+             .stdin(Stdio::piped())
+             .spawn()
+-            .expect("Failed to spawn `as`.");
++            .unwrap_or_else(|err| panic!("Failed to spawn {:?}: {err}", config.assembler));
+         child.stdin.take().unwrap().write_all(global_asm.as_bytes()).unwrap();
+         let status = child.wait().expect("Failed to wait for `as`.");
+         if !status.success() {
+diff --git a/compiler/rustc_codegen_cranelift/src/lib.rs b/compiler/rustc_codegen_cranelift/src/lib.rs
+index 6629cc834bbd62936c6fa5fe205d840b1ebfe8da..65d77cd1fe8b2ce95ddb702b565374f431c5534e 100644
+--- a/compiler/rustc_codegen_cranelift/src/lib.rs
++++ b/compiler/rustc_codegen_cranelift/src/lib.rs
+@@ -27,9 +27,6 @@
+ extern crate rustc_symbol_mangling;
+ extern crate rustc_target;
+ 
+-// This prevents duplicating functions and statics that are already part of the host rustc process.
+-#[allow(unused_extern_crates)]
+-extern crate rustc_driver;
+ 
+ use std::any::Any;
+ use std::env;
+@@ -262,8 +259,14 @@ fn enable_verifier(sess: &Session) -> bool {
+ fn target_tuple(sess: &Session) -> target_lexicon::Triple {
+     // Use versioned target tuple to make `OperatingSystem::MacOSX(...)`
+     // contain a value, which we use when emitting `LC_BUILD_VERSION`.
+-    match back::versioned_llvm_target(sess).parse() {
+-        Ok(tuple) => tuple,
++    match back::versioned_llvm_target(sess).parse::<target_lexicon::Triple>() {
++        Ok(mut tuple) => {
++            // ELF is LLVM's default for a bare target; target-lexicon has none.
++            if tuple.binary_format == target_lexicon::BinaryFormat::Unknown {
++                tuple.binary_format = target_lexicon::BinaryFormat::Elf;
++            }
++            tuple
++        }
+         Err(err) => sess.dcx().fatal(format!("target not recognized: {}", err)),
+     }
+ }
+@@ -274,7 +277,10 @@ fn build_isa(sess: &Session, jit: bool) -> Arc<dyn TargetIsa + 'static> {
+     let target_tuple = crate::target_tuple(sess);
+ 
+     let mut flags_builder = settings::builder();
+-    flags_builder.set("is_pic", if jit { "false" } else { "true" }).unwrap();
++    // A target of static programs without a dynamic linker (AROS) has no GOT:
++    // addresses are absolute.
++    let is_pic = !jit && sess.relocation_model() != rustc_target::spec::RelocModel::Static;
++    flags_builder.set("is_pic", if is_pic { "true" } else { "false" }).unwrap();
+     let enable_verifier = if enable_verifier(sess) { "true" } else { "false" };
+     flags_builder.set("enable_verifier", enable_verifier).unwrap();
+     flags_builder.set("regalloc_checker", enable_verifier).unwrap();
+diff --git a/compiler/rustc_driver/Cargo.toml b/compiler/rustc_driver/Cargo.toml
+index 51909719827638536129b3e31aa500b56f0ef648..a7cc7cbdfb3c92c19abbb12eef06eb9343972ebb 100644
+--- a/compiler/rustc_driver/Cargo.toml
++++ b/compiler/rustc_driver/Cargo.toml
+@@ -4,7 +4,7 @@ version = "0.0.0"
+ edition = "2024"
+ 
+ [lib]
+-crate-type = ["dylib"]
++crate-type = ["rlib"]
+ 
+ [dependencies]
+ # tidy-alphabetical-start
+diff --git a/compiler/rustc_driver_impl/Cargo.toml b/compiler/rustc_driver_impl/Cargo.toml
+index 6dba3dff473271f6d076fa905d2605d6bfd5ea64..188a7cf9fa454aba219bac28bbe362209579419e 100644
+--- a/compiler/rustc_driver_impl/Cargo.toml
++++ b/compiler/rustc_driver_impl/Cargo.toml
+@@ -52,7 +52,7 @@ features = [
+     "Win32_System_Diagnostics_Debug",
+ ]
+ 
+-[target.'cfg(not(target_family = "wasm"))'.dependencies]
++[target.'cfg(not(any(target_family = "wasm", target_os = "aros")))'.dependencies]
+ # tidy-alphabetical-start
+ ctrlc = "3.4.4"
+ # tidy-alphabetical-end
+diff --git a/compiler/rustc_driver_impl/src/lib.rs b/compiler/rustc_driver_impl/src/lib.rs
+index 210f04a1158311a2d59ae6d0e805953dc034db6c..4f4d728ec2c0dabd89b6d825b5a3a97fb047ea8d 100644
+--- a/compiler/rustc_driver_impl/src/lib.rs
++++ b/compiler/rustc_driver_impl/src/lib.rs
+@@ -1649,7 +1649,7 @@ pub fn init_logger_with_additional_layer<F, T>(
+ /// Install our usual `ctrlc` handler, which sets [`rustc_const_eval::CTRL_C_RECEIVED`].
+ /// Making this handler optional lets tools can install a different handler, if they wish.
+ pub fn install_ctrlc_handler() {
+-    #[cfg(all(not(miri), not(target_family = "wasm")))]
++    #[cfg(all(not(miri), not(target_family = "wasm"), not(target_os = "aros")))]
+     ctrlc::set_handler(move || {
+         // Indicate that we have been signaled to stop, then give the rest of the compiler a bit of
+         // time to check CTRL_C_RECEIVED and run its own shutdown logic, but after a short amount
+diff --git a/compiler/rustc_incremental/src/persist/fs.rs b/compiler/rustc_incremental/src/persist/fs.rs
+index 3f896584eaef2995f53d38e5eed2deed2998a59a..677c95a08942dbd36ad2604fa4ebf05d8d3507b5 100644
+--- a/compiler/rustc_incremental/src/persist/fs.rs
++++ b/compiler/rustc_incremental/src/persist/fs.rs
+@@ -446,7 +446,10 @@ fn lock_directory(
+     }
+ }
+ 
+-fn delete_session_dir_lock_file(sess: &Session, lock_file_path: &Path) {
++fn delete_session_dir_lock_file(sess: &Session, lock_file_path: &Path, lock: Option<flock::Lock>) {
++    // An open file cannot be deleted on AROS: give the lock back first there.
++    #[cfg(target_os = "aros")]
++    drop(lock);
+     if let Err(err) = safe_remove_file(lock_file_path) {
+         sess.dcx().emit_warn(diagnostics::DeleteLock { path: lock_file_path, err });
+     }
+@@ -634,7 +637,7 @@ pub(crate) fn garbage_collect_session_directories(
+                     garbage lock file: {}",
+                     lock_file_path.display()
+                 );
+-                delete_session_dir_lock_file(sess, &lock_file_path);
++                delete_session_dir_lock_file(sess, &lock_file_path, None);
+             } else {
+                 debug!(
+                     "garbage_collect_session_directories() - lock file with \
+@@ -729,11 +732,7 @@ pub(crate) fn garbage_collect_session_directories(
+                             successfully acquired lock"
+                         );
+ 
+-                        delete_old(sess, &crate_directory.join(directory_name));
+-
+-                        // Let's make it explicit that the file lock is released at this point,
+-                        // or rather, that we held on to it until here
+-                        drop(lock);
++                        delete_old(sess, &crate_directory.join(directory_name), lock);
+                     }
+                     Err(_) => {
+                         debug!(
+@@ -758,25 +757,21 @@ pub(crate) fn garbage_collect_session_directories(
+         if let Err(err) = std_fs::remove_dir_all(&path) {
+             sess.dcx().emit_warn(diagnostics::FinalizedGcFailed { path: &path, err });
+         } else {
+-            delete_session_dir_lock_file(sess, &lock_file_path(&path));
++            delete_session_dir_lock_file(sess, &lock_file_path(&path), Some(lock));
+         }
+-
+-        // Let's make it explicit that the file lock is released at this point,
+-        // or rather, that we held on to it until here
+-        drop(lock);
+         true
+     });
+ 
+     Ok(())
+ }
+ 
+-fn delete_old(sess: &Session, path: &Path) {
++fn delete_old(sess: &Session, path: &Path, lock: flock::Lock) {
+     debug!("garbage_collect_session_directories() - deleting `{}`", path.display());
+ 
+     if let Err(err) = std_fs::remove_dir_all(path) {
+         sess.dcx().emit_warn(diagnostics::SessionGcFailed { path, err });
+     } else {
+-        delete_session_dir_lock_file(sess, &lock_file_path(path));
++        delete_session_dir_lock_file(sess, &lock_file_path(path), Some(lock));
+     }
+ }
+ 
+diff --git a/compiler/rustc_interface/Cargo.toml b/compiler/rustc_interface/Cargo.toml
+index cbf961f4cc58bb36ddb4e27a329959bb0a803e6f..f70598c916e4a5ebf11e6ebc7b2bbe628e6ec2cc 100644
+--- a/compiler/rustc_interface/Cargo.toml
++++ b/compiler/rustc_interface/Cargo.toml
+@@ -13,6 +13,7 @@ rustc_ast_pretty = { path = "../rustc_ast_pretty" }
+ rustc_attr_parsing = { path = "../rustc_attr_parsing" }
+ rustc_borrowck = { path = "../rustc_borrowck" }
+ rustc_builtin_macros = { path = "../rustc_builtin_macros" }
++rustc_codegen_cranelift = { path = "../rustc_codegen_cranelift", features = ["unwinding"] }
+ rustc_codegen_llvm = { path = "../rustc_codegen_llvm", optional = true }
+ rustc_codegen_ssa = { path = "../rustc_codegen_ssa" }
+ rustc_const_eval = { path = "../rustc_const_eval" }
+diff --git a/compiler/rustc_interface/src/util.rs b/compiler/rustc_interface/src/util.rs
+index 912f13929a349e3f5dd21d09fe7b40e2840f3c0d..f76203967a200bbab1a0242b2e807dccdb3a6c8b 100644
+--- a/compiler/rustc_interface/src/util.rs
++++ b/compiler/rustc_interface/src/util.rs
+@@ -385,6 +385,10 @@ pub fn get_codegen_backend(
+                 load_backend_from_dylib(early_dcx, filename.as_ref())
+             }
+             "dummy" => || Box::new(DummyCodegenBackend),
++            // Linked in: AROS has no dynamic libraries to load a backend from.
++            "cranelift" => {
++                rustc_codegen_cranelift::__rustc_codegen_backend as fn() -> Box<dyn CodegenBackend>
++            }
+             #[cfg(feature = "llvm")]
+             "llvm" => rustc_codegen_llvm::LlvmCodegenBackend::new,
+             backend_name => get_codegen_sysroot(early_dcx, sysroot, backend_name),
+diff --git a/compiler/rustc_metadata/src/locator.rs b/compiler/rustc_metadata/src/locator.rs
+index 38da6561ecb387784f0251d03dd6bb786383ff4d..4789ea3ae3b3d1d897d4141f5ae7da379ae13800 100644
+--- a/compiler/rustc_metadata/src/locator.rs
++++ b/compiler/rustc_metadata/src/locator.rs
+@@ -347,7 +347,13 @@ pub(crate) fn new(
+     pub(crate) fn for_proc_macro(&mut self, sess: &'a Session, path_kind: PathKind) {
+         self.is_proc_macro = true;
+         self.target = &sess.host;
+-        self.tuple = TargetTuple::from_tuple(config::host_tuple());
++        // On a host described by a file (AROS), the crates compiled for the host
++        // carry the file's content as their target: see `parse_target_triple`.
++        self.tuple = if sess.opts.target_triple.tuple() == config::host_tuple() {
++            sess.opts.target_triple.clone()
++        } else {
++            TargetTuple::from_tuple(config::host_tuple())
++        };
+         self.filesearch = sess.host_filesearch();
+         self.path_kind = path_kind;
+     }
+@@ -989,7 +995,11 @@ pub fn get_proc_macros(
+     cfg_version: &'static str,
+ ) -> IoResult<Vec<(ProcMacroClient, ProcMacroKind)>> {
+     let host_tuple = TargetTuple::from_tuple(config::host_tuple());
+-    let (host, _) = Target::search(&host_tuple, Path::new(""), false).unwrap();
++    // The AROS host is described by a file of the installation this program belongs to.
++    let sysroot =
++        if cfg!(target_os = "aros") { rustc_session::config::Sysroot::new(None).path().to_owned() } else { PathBuf::new() };
++    let (host, _) = Target::search(&host_tuple, &sysroot, cfg!(target_os = "aros"))
++        .map_err(io::Error::other)?;
+ 
+     let metadata =
+         get_metadata_section(&host, CrateFlavor::Dylib, path, metadata_loader, cfg_version, None)
+diff --git a/compiler/rustc_session/src/config.rs b/compiler/rustc_session/src/config.rs
+index 753a4ed0d779affe35014624770c818a3b50112a..c824636fc234747cbdd18d2054f3010bb5431d19 100644
+--- a/compiler/rustc_session/src/config.rs
++++ b/compiler/rustc_session/src/config.rs
+@@ -2497,6 +2497,18 @@ fn should_override_cgus_and_disable_thinlto(
+ }
+ 
+ pub fn parse_target_triple(early_dcx: &EarlyDiagCtxt, matches: &getopts::Matches) -> TargetTuple {
++    // The host itself is described by a file on AROS, not built in; the crates of
++    // the sysroot carry its content as their target.
++    #[cfg(target_os = "aros")]
++    if matches.opt_str("target").is_none_or(|target| target == host_tuple()) {
++        let sysroot = matches
++            .opt_str("sysroot")
++            .map_or_else(crate::filesearch::default_sysroot, std::path::PathBuf::from);
++        let path = sysroot.join("lib/rustlib").join(format!("{0}/{0}.json", host_tuple()));
++        return TargetTuple::from_path(&path).unwrap_or_else(|_| {
++            early_dcx.early_fatal(format!("target file {path:?} does not exist"))
++        });
++    }
+     match matches.opt_str("target") {
+         Some(target) if target.ends_with(".json") => {
+             let path = Path::new(&target);
+diff --git a/compiler/rustc_session/src/filesearch.rs b/compiler/rustc_session/src/filesearch.rs
+index 10c62d932ba260a11e558ac8fd6db059fd239816..3eb87432439148c503d72344f8077f6d2d862609 100644
+--- a/compiler/rustc_session/src/filesearch.rs
++++ b/compiler/rustc_session/src/filesearch.rs
+@@ -149,7 +149,7 @@ pub fn make_target_bin_path(sysroot: &Path, target_triple: &str) -> PathBuf {
+ /// Attempts to find the path to the dynamic library containing a function.
+ ///
+ /// SAFETY: `function` must be a valid pointer to some function.
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "aros")))]
+ pub unsafe fn dll_path(function: *mut std::ffi::c_void) -> Result<PathBuf, String> {
+     use std::ffi::{CStr, OsStr};
+     use std::os::unix::prelude::*;
+@@ -216,6 +216,12 @@ pub unsafe fn dll_path(function: *mut std::ffi::c_void) -> Result<PathBuf, Strin
+     }
+ }
+ 
++/// The compiler is one static program on AROS, in `bin` of the sysroot.
++#[cfg(target_os = "aros")]
++pub unsafe fn dll_path(_function: *mut std::ffi::c_void) -> Result<PathBuf, String> {
++    env::current_exe().map_err(|error| error.to_string())
++}
++
+ #[cfg(windows)]
+ pub unsafe fn dll_path(function: *mut std::ffi::c_void) -> Result<PathBuf, String> {
+     use std::ffi::OsString;
+diff --git a/compiler/rustc_session/src/output.rs b/compiler/rustc_session/src/output.rs
+index 4824abae622c2cd1b46046f4d31fde27f75e6a12..24e1bd47a7e0db971b1e42d270c9f5bd1ffc4fae 100644
+--- a/compiler/rustc_session/src/output.rs
++++ b/compiler/rustc_session/src/output.rs
+@@ -131,7 +131,11 @@ pub fn filename_for_input(
+ /// Checks if target supports crate_type as output
+ pub fn invalid_output_for_target(sess: &Session, crate_type: CrateType) -> bool {
+     if let CrateType::Cdylib | CrateType::Dylib | CrateType::ProcMacro = crate_type {
+-        if !sess.target.dynamic_linking {
++        // dlopen() on AROS loads modules, which is enough for proc macros;
++        // there are no shared libraries.
++        let aros_module =
++            crate_type == CrateType::ProcMacro && sess.target.os.desc() == "aros";
++        if !sess.target.dynamic_linking && !aros_module {
+             return true;
+         }
+         if sess.crt_static(Some(crate_type)) && !sess.target.crt_static_allows_dylibs {
+diff --git a/compiler/rustc_target/src/spec/mod.rs b/compiler/rustc_target/src/spec/mod.rs
+index 2d7cd049eb61c066f1f8427fff0e2fa9cb375448..addd1fb33590a4a3b4d40759a236942a3e9aeb86 100644
+--- a/compiler/rustc_target/src/spec/mod.rs
++++ b/compiler/rustc_target/src/spec/mod.rs
+@@ -2941,7 +2941,7 @@ fn load_file(
+             path: &Path,
+             unstable_options: bool,
+         ) -> Result<(Target, TargetWarnings), String> {
+-            if !unstable_options {
++            if !unstable_options && !cfg!(target_os = "aros") {
+                 return Err(
+                     "custom targets are unstable and require `-Zunstable-options`".to_string()
+                 );
+@@ -2987,9 +2987,20 @@ fn load_file(
+ 
+                 Err(format!("could not find specification for target {target_tuple:?}"))
+             }
+-            TargetTuple::TargetJson { ref contents, .. } if !unstable_options => {
++            // On AROS this is how the host is described.
++            TargetTuple::TargetJson { .. } if !unstable_options && !cfg!(target_os = "aros") => {
+                 Err("custom targets are unstable and require `-Zunstable-options`".to_string())
+             }
++            // The file has to stay the one std was compiled with, since its hash is part
++            // of the crates' target. It aborts on a panic, for cross-compiled programs;
++            // programs compiled on AROS unwind like on other systems, which
++            // `#[should_panic]` and `catch_unwind` need. `-Cpanic=abort` still aborts.
++            TargetTuple::TargetJson { ref contents, .. } if cfg!(target_os = "aros") => {
++                Target::from_json(contents).map(|(mut target, warnings)| {
++                    target.options.panic_strategy = PanicStrategy::Unwind;
++                    (target, warnings)
++                })
++            }
+             TargetTuple::TargetJson { ref contents, .. } => Target::from_json(contents),
+         }
+     }

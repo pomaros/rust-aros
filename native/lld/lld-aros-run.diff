@@ -1,0 +1,231 @@
+--- a/lld/Common/ErrorHandler.cpp
++++ b/lld/Common/ErrorHandler.cpp
+@@ -107,7 +107,13 @@
+   // When running inside safeLldMain(), restore the control flow back to the
+   // CrashRecoveryContext. Otherwise simply use _exit(), meanning no cleanup,
+   // since we want to avoid further crashes on shutdown.
++#if defined(__AROS__)
++  // The program's code is unloaded when its first task ends. exit() destroys
++  // the thread pool, which waits for the worker threads.
++  llvm::sys::Process::Exit(val, /*NoCleanup=*/false);
++#else
+   llvm::sys::Process::Exit(val, /*NoCleanup=*/true);
++#endif
+ }
+ 
+ void lld::diagnosticHandler(const DiagnosticInfo &di) {
+--- a/lld/Common/Filesystem.cpp
++++ b/lld/Common/Filesystem.cpp
+@@ -46,7 +46,10 @@
+     return;
+ 
+ // Removing a file is async on windows.
+-#if defined(_WIN32)
++#if defined(__AROS__)
++  // An open file cannot be removed on AROS. The old output is overwritten
++  // when the new one is committed.
++#elif defined(_WIN32)
+   // On Windows co-operative programs can be expected to open LLD's
+   // output in FILE_SHARE_DELETE mode. This allows us to delete the
+   // file (by moving it to a temporary filename and then deleting
+--- a/lld/ELF/LTO.h
++++ b/lld/ELF/LTO.h
+@@ -46,7 +46,9 @@
+ 
+ private:
+   Ctx &ctx;
++#ifndef LLD_NO_LTO
+   std::unique_ptr<llvm::lto::LTO> ltoObj;
++#endif
+   // An array of (module name, native relocatable file content) pairs.
+   SmallVector<std::pair<std::string, SmallString<0>>, 0> buf;
+   std::vector<std::unique_ptr<MemoryBuffer>> files;
+--- a/llvm/include/llvm/Support/Parallel.h
++++ b/llvm/include/llvm/Support/Parallel.h
+@@ -44,7 +44,12 @@
+ unsigned getThreadIndex();
+ #else
+ // Don't access this directly, use the getThreadIndex wrapper.
++#if defined(__AROS__)
++// __thread: no wrapper function, which would leave a weak undefined symbol.
++extern __thread unsigned threadIndex;
++#else
+ extern thread_local unsigned threadIndex;
++#endif
+ 
+ inline unsigned getThreadIndex() { GET_THREAD_INDEX_IMPL; }
+ #endif
+--- a/llvm/lib/Support/FileOutputBuffer.cpp
++++ b/llvm/lib/Support/FileOutputBuffer.cpp
+@@ -114,6 +114,52 @@
+ };
+ } // namespace
+ 
++#if defined(__AROS__)
++// Memory::allocateMappedMemory() gives pages for generated code on AROS, which
++// a worker thread cannot write to. The output needs ordinary memory.
++class HeapBuffer : public FileOutputBuffer {
++public:
++  HeapBuffer(StringRef Path, uint8_t *Buf, std::size_t BufSize, unsigned Mode)
++      : FileOutputBuffer(Path), Buffer(Buf), BufferSize(BufSize), Mode(Mode) {}
++  ~HeapBuffer() override { std::free(Buffer); }
++
++  uint8_t *getBufferStart() const override { return Buffer; }
++  uint8_t *getBufferEnd() const override { return Buffer + BufferSize; }
++  size_t getBufferSize() const override { return BufferSize; }
++
++  Error commit() override {
++    StringRef Data((const char *)Buffer, BufferSize);
++    if (FinalPath == "-") {
++      llvm::outs() << Data;
++      llvm::outs().flush();
++      return Error::success();
++    }
++    using namespace sys::fs;
++    int FD;
++    if (auto EC = openFileForWrite(FinalPath, FD, CD_CreateAlways, OF_None, Mode))
++      return errorCodeToError(EC);
++    raw_fd_ostream OS(FD, /*shouldClose=*/true, /*unbuffered=*/true);
++    OS << Data;
++    OS.close();
++    std::error_code EC = OS.error();
++    OS.clear_error();
++    return errorCodeToError(EC);
++  }
++
++private:
++  uint8_t *Buffer;
++  size_t BufferSize;
++  unsigned Mode;
++};
++
++static Expected<std::unique_ptr<HeapBuffer>>
++createInMemoryBuffer(StringRef Path, size_t Size, unsigned Mode) {
++  auto *Buf = static_cast<uint8_t *>(std::calloc(1, Size ? Size : 1));
++  if (!Buf)
++    return errorCodeToError(make_error_code(errc::not_enough_memory));
++  return std::make_unique<HeapBuffer>(Path, Buf, Size, Mode);
++}
++#else
+ static Expected<std::unique_ptr<InMemoryBuffer>>
+ createInMemoryBuffer(StringRef Path, size_t Size, unsigned Mode) {
+   std::error_code EC;
+@@ -123,6 +169,7 @@
+     return errorCodeToError(EC);
+   return std::make_unique<InMemoryBuffer>(Path, MB, Size, Mode);
+ }
++#endif
+ 
+ static Expected<std::unique_ptr<FileOutputBuffer>>
+ createOnDiskBuffer(StringRef Path, size_t Size, unsigned Mode) {
+@@ -165,6 +212,11 @@
+   if (Flags & F_executable)
+     Mode |= fs::all_exe;
+ 
++#if defined(__AROS__)
++  // A file mapping is a private copy on AROS: it is never written back.
++  Flags |= F_no_mmap;
++#endif
++
+   // If Size is zero, don't use mmap which will fail with EINVAL.
+   if (Size == 0)
+     return createInMemoryBuffer(Path, Size, Mode);
+--- a/llvm/lib/Support/Parallel.cpp
++++ b/llvm/lib/Support/Parallel.cpp
+@@ -13,6 +13,8 @@
+ 
+ #include <atomic>
+ #include <future>
++#include "llvm/Support/thread.h"
++#include <optional>
+ #include <thread>
+ #include <vector>
+ 
+@@ -26,6 +28,8 @@
+ static thread_local unsigned threadIndex = UINT_MAX;
+ 
+ unsigned getThreadIndex() { GET_THREAD_INDEX_IMPL; }
++#elif defined(__AROS__)
++__thread unsigned threadIndex = UINT_MAX;
+ #else
+ thread_local unsigned threadIndex = UINT_MAX;
+ #endif
+@@ -34,6 +38,15 @@
+ 
+ namespace {
+ 
++#if defined(__AROS__)
++// A thread's stack is 40 KB on AROS unless its creator asks for more.
++using PoolThread = llvm::thread;
++#define POOL_STACK std::optional<unsigned>(4 * 1024 * 1024),
++#else
++using PoolThread = std::thread;
++#define POOL_STACK
++#endif
++
+ /// An abstract class that takes closures and runs them asynchronously.
+ class Executor {
+ public:
+@@ -58,9 +71,9 @@
+     // Use operator[] before creating the thread to avoid data race in .size()
+     // in 'safe libc++' mode.
+     auto &Thread0 = Threads[0];
+-    Thread0 = std::thread([this, S] {
++    Thread0 = PoolThread(POOL_STACK [this, S] {
+       for (unsigned I = 1; I < ThreadCount; ++I) {
+-        Threads.emplace_back([=] { work(S, I); });
++        Threads.emplace_back(POOL_STACK [=] { work(S, I); });
+         if (Stop)
+           break;
+       }
+@@ -82,8 +95,12 @@
+ 
+   ~ThreadPoolExecutor() override {
+     stop();
+-    std::thread::id CurrentThreadId = std::this_thread::get_id();
+-    for (std::thread &T : Threads)
++#if defined(__AROS__)
++    PoolThread::id CurrentThreadId = llvm::this_thread::get_id();
++#else
++    PoolThread::id CurrentThreadId = std::this_thread::get_id();
++#endif
++    for (PoolThread &T : Threads)
+       if (T.get_id() == CurrentThreadId)
+         T.detach();
+       else
+@@ -128,7 +145,7 @@
+   std::mutex Mutex;
+   std::condition_variable Cond;
+   std::promise<void> ThreadsCreated;
+-  std::vector<std::thread> Threads;
++  std::vector<PoolThread> Threads;
+   unsigned ThreadCount;
+ };
+ 
+--- a/llvm/lib/Support/Path.cpp
++++ b/llvm/lib/Support/Path.cpp
+@@ -671,6 +671,12 @@
+ bool is_absolute(const Twine &path, Style style) {
+   SmallString<128> path_storage;
+   StringRef p = path.toStringRef(path_storage);
++
++#if defined(__AROS__)
++  // "DATA:dir/file": a volume or an assign, then a path in it.
++  if (p.substr(0, p.find('/')).contains(':'))
++    return true;
++#endif
+ 
+   bool rootDir = has_root_directory(p, style);
+   bool rootName = is_style_posix(style) || has_root_name(p, style);
+@@ -907,6 +913,11 @@
+                    SmallVectorImpl<char> &path) {
+   StringRef p(path.data(), path.size());
+ 
++#if defined(__AROS__)
++  if (path::is_absolute(p))
++    return;
++#endif
++
+   bool rootDirectory = path::has_root_directory(p);
+   bool rootName = path::has_root_name(p);
+ 

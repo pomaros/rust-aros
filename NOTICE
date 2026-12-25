@@ -16,9 +16,23 @@ Development Team) and remain under the AROS Public License 1.1 (LICENSE-APL):
   crates/getrandom-0.4.3-aros.diff
   crates/parking_lot_core-0.9.12-aros.diff
 
+The following are copies of files of the AROS tree (tools/collect-aros, by the
+AROS Development Team) and remain under the AROS Public License 1.1. The
+program aros-link, built from native/lld/driver/, contains them:
+
+  native/lld/driver/collect-aros/
+
 The recovered `tests/native-cmsg/` regression files also retain their
 AROS Public License 1.1 notices.
 
 The patches modify code that keeps its own license: the Rust standard library
 (MIT OR Apache-2.0) and each crate under crates/ (the license in its
-published package).
+published package). In native/ they are:
+
+  native/rustc/rustc-aros.diff      rust-lang/rust, MIT OR Apache-2.0
+  native/cargo/cargo-aros.diff      rust-lang/cargo, MIT OR Apache-2.0
+  native/lld/lld-aros-run.diff      LLVM and lld, Apache-2.0 WITH LLVM-exception
+                                    (native/lld/LICENSE-LLVM.TXT)
+
+native/rustc/macro-server.sh copies and changes two crates of
+rust-lang/rust-analyzer (MIT OR Apache-2.0) when it runs.
