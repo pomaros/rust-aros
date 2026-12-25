@@ -103,6 +103,16 @@ pidfds through fd.library's common wait; a regular file is always ready.
 Connection timeout polls the socket for `POLLOUT`, then reads `SO_ERROR`.
 `poll-probe.rs` checks sockets and pipes in one wait on a running AROS.
 
+## Paths
+
+A `Path` keeps the DOS grammar: `a//b` goes through the parent of `a`, and `.`
+and `..` are names. When std hands a path to the system it leaves `.` out and
+writes `..` as the DOS parent, so `include_str!("../file")` and programs that
+join `..` work. Paths given to `libc` directly are not changed.
+
+File names are UTF-8 in Rust and ISO-8859-1 in DOS. std asks posixc to convert
+them when the program starts (`sys/names.c`), with a C library that can.
+
 ## Processes
 
 `std::process::Command` starts every child with posixc.library's

@@ -524,7 +524,24 @@
          let option = nonblocking as libc::c_int;
 --- a/library/std/src/sys/pal/unix/mod.rs
 +++ b/library/std/src/sys/pal/unix/mod.rs
-@@ -63,7 +63,11 @@
+@@ -20,6 +20,16 @@
+ // NOTE: this is not guaranteed to run, for example when Rust code is called externally.
+ // See `fn init()` in `library/std/src/rt.rs` for docs on `sigpipe`.
+ pub unsafe fn init(argc: isize, argv: *const *const u8, sigpipe: u8) {
++    // Text is UTF-8 here, and file names are ISO-8859-1 for DOS: the C library
++    // converts them once it is told.
++    #[cfg(target_os = "aros")]
++    {
++        unsafe extern "C" {
++            fn aros_rs_names_utf8();
++        }
++        unsafe { aros_rs_names_utf8() };
++    }
++
+     // The standard streams might be closed on application startup. To prevent
+     // std::io::{stdin, stdout,stderr} objects from using other unrelated file
+     // resources opened later, we reopen standards streams when they are closed.
+@@ -63,7 +73,11 @@
                      return;
                  }
              }
@@ -537,7 +554,7 @@
              if opened_devnull == -1 {
                  // If the stream is closed but we failed to reopen it, abort the
                  // process. Otherwise we wouldn't preserve the safety of
-@@ -83,7 +87,7 @@
+@@ -83,7 +97,7 @@
              target_os = "horizon",
              target_os = "vita",
              target_os = "rtems",
@@ -2789,7 +2806,7 @@ diff --git a/library/std/src/path.rs b/library/std/src/path.rs
 diff --git a/library/std/src/sys/path/aros/lex.rs b/library/std/src/sys/path/aros/lex.rs
 --- /dev/null
 +++ b/library/std/src/sys/path/aros/lex.rs
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,176 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 John Knipper
 +// Byte grammar shared by the AROS std backend and standalone host regression tests.
@@ -2925,6 +2942,35 @@ diff --git a/library/std/src/sys/path/aros/lex.rs b/library/std/src/sys/path/aro
 +    }
 +}
 +impl core::iter::FusedIterator for Lexer<'_> {}
++
++/// `path` with its `.` components left out and each `..` written as the DOS
++/// parent, a slash of its own: `a/../b` is `a//b`, `../b` is `/b`. A volume has
++/// no parent, so `..` right after it is left out. None when there is no such
++/// component.
++pub(crate) fn resolve_dots(path: &[u8]) -> Option<Vec<u8>> {
++    let lexer = Lexer::new(path);
++    if !lexer.clone().any(|t| matches!(lexer.slice(t), b"." | b"..")) { return None; }
++    let mut out = Vec::with_capacity(path.len());
++    let mut last = None;
++    for token in lexer.clone() {
++        let bytes = lexer.slice(token);
++        let kind = match (token.kind, bytes) {
++            (Kind::Normal, b".") => continue,
++            (Kind::Normal, b"..") if last == Some(Kind::Root) => continue,
++            (Kind::Normal, b"..") => Kind::Parent,
++            (kind, _) => kind,
++        };
++        if last == Some(Kind::Normal) { out.push(b'/'); }
++        match kind {
++            // The prefix ends with the colon that the root token repeats
++            Kind::Root if last == Some(Kind::Prefix) => {}
++            Kind::Parent => out.push(b'/'),
++            _ => out.extend_from_slice(bytes),
++        }
++        last = Some(kind);
++    }
++    Some(out)
++}
 +
 +/// DOS AddPart's lexical base retention and separator insertion decisions.
 +/// The returned length retains the base prefix. The caller appends `suffix`
@@ -3089,3 +3135,18 @@ diff --git a/library/std/tests/path_aros.rs b/library/std/tests/path_aros.rs
 +    assert_eq!(Path::new("/").trim_trailing_sep().as_os_str(), "/");
 +    let mut root = PathBuf::from("T:"); root.push_trailing_sep(); assert_eq!(root.as_os_str(), "T:"); assert!(root.has_trailing_sep());
 +}
+--- a/library/std/src/sys/helpers/small_c_string.rs
++++ b/library/std/src/sys/helpers/small_c_string.rs
+@@ -15,6 +15,12 @@
+ 
+ #[inline]
+ pub fn run_path_with_cstr<T>(path: &Path, f: &dyn Fn(&CStr) -> io::Result<T>) -> io::Result<T> {
++    // DOS has no `.` and `..`, and std keeps them as names in a Path. Programs
++    // write them for the current directory and its parent: say it in DOS terms.
++    #[cfg(target_os = "aros")]
++    if let Some(dos) = crate::sys::path::lex::resolve_dots(path.as_os_str().as_encoded_bytes()) {
++        return run_with_cstr(&dos, f);
++    }
+     run_with_cstr(path.as_os_str().as_encoded_bytes(), f)
+ }
+ 
