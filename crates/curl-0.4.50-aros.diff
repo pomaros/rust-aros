@@ -1,0 +1,49 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -138,11 +138,11 @@
+ [dev-dependencies.mio-extras]
+ version = "2.0.3"
+ 
+-[target."cfg(all(unix))".dependencies.openssl-probe]
++[target.'cfg(all(unix, not(target_os = "aros")))'.dependencies.openssl-probe]
+ version = "0.1.2"
+ optional = true
+ 
+-[target."cfg(all(unix))".dependencies.openssl-sys]
++[target.'cfg(all(unix, not(target_os = "aros")))'.dependencies.openssl-sys]
+ version = "0.9.64"
+ optional = true
+ 
+--- a/src/easy/handler.rs
++++ b/src/easy/handler.rs
+@@ -272,6 +272,8 @@
+     ///
+     /// By default this function opens a standard socket and
+     /// corresponds to `CURLOPT_OPENSOCKETFUNCTION `.
++    ///
++    /// It is not called on AROS, where libcurl opens its sockets itself.
+     fn open_socket(
+         &mut self,
+         family: c_int,
+@@ -669,11 +671,16 @@
+         drop(self.setopt_ptr(curl_sys::CURLOPT_SSL_CTX_FUNCTION, cb as *const _));
+         drop(self.setopt_ptr(curl_sys::CURLOPT_SSL_CTX_DATA, ptr));
+ 
+-        let cb: curl_sys::curl_opensocket_callback = opensocket_cb::<H>;
+-        self.setopt_ptr(curl_sys::CURLOPT_OPENSOCKETFUNCTION, cb as *const _)
+-            .expect("failed to set open socket callback");
+-        self.setopt_ptr(curl_sys::CURLOPT_OPENSOCKETDATA, ptr)
+-            .expect("failed to set open socket callback");
++        // On AROS a socket belongs to the bsdsocket.library base it was opened
++        // with. libcurl has one in each thread; it cannot use the sockets of
++        // std, and children do not inherit its own: no CLOEXEC is needed.
++        if cfg!(not(target_os = "aros")) {
++            let cb: curl_sys::curl_opensocket_callback = opensocket_cb::<H>;
++            self.setopt_ptr(curl_sys::CURLOPT_OPENSOCKETFUNCTION, cb as *const _)
++                .expect("failed to set open socket callback");
++            self.setopt_ptr(curl_sys::CURLOPT_OPENSOCKETDATA, ptr)
++                .expect("failed to set open socket callback");
++        }
+     }
+ 
+     #[cfg(need_openssl_probe)]

@@ -1,0 +1,11 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -79,7 +79,7 @@
+ [build-dependencies.pkg-config]
+ version = "0.3.3"
+ 
+-[target."cfg(all(unix))".dependencies.openssl-sys]
++[target.'cfg(all(unix, not(target_os = "aros")))'.dependencies.openssl-sys]
+ version = "0.9.64"
+ optional = true
+ 

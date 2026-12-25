@@ -1,0 +1,91 @@
+--- a/sqlite3/sqlite3.c
++++ b/sqlite3/sqlite3.c
+@@ -40263,6 +40263,21 @@
+ # define HAVE_PREAD 1
+ # define HAVE_PWRITE 1
+ #endif
++#ifdef __AROS__
++/* AROS: the write-ahead log keeps its index in shared memory, which AROS does
++** not have between processes. The unix-excl VFS holds the database for this
++** process and keeps the index in its memory, shared by all its connections;
++** a program that needs one database open in several processes names the
++** "unix" VFS and gets the rollback journal. */
++# ifndef SQLITE_DEFAULT_UNIX_VFS
++#  define SQLITE_DEFAULT_UNIX_VFS "unix-excl"
++# endif
++/* One request to the file system each, not a seek, a transfer and a seek. */
++# define HAVE_PREAD 1
++# define HAVE_PWRITE 1
++/* Only sizes the regions of that index; the C library has sysconf() alone. */
++# define getpagesize() 4096
++#endif
+ #if defined(HAVE_PREAD64) && defined(HAVE_PWRITE64)
+ # undef USE_PREAD
+ # define USE_PREAD64 1
+@@ -43664,6 +43679,21 @@
+     got = osPread64(id->h, pBuf, cnt, offset);
+     SimulateIOError( got = -1 );
+ #else
++#ifdef __AROS__
++    /* AROS: the C library's lseek past the end of a file extends the file
++    ** with zeros (DOS cannot seek past the end), so a read there must not
++    ** seek at all. It is a short read of nothing, as POSIX reads it. The
++    ** pager reads the change counter at offset 24 of a database that may
++    ** still be empty; seeking would turn that database into 24 zero bytes
++    ** and every later open into "file is not a database". */
++    {
++      struct stat sStat;
++      if( osFstat(id->h, &sStat)==0 && offset>=(i64)sStat.st_size ){
++        got = 0;
++        break;
++      }
++    }
++#endif
+     newOffset = lseek(id->h, offset, SEEK_SET);
+     SimulateIOError( newOffset = -1 );
+     if( newOffset<0 ){
+@@ -47205,6 +47235,24 @@
+   path.nSymlink = 0;
+   path.nOut = nOut;
+   path.zOut = zOut;
++#ifdef __AROS__
++  /* AROS: a path that names a device or an assign ("HOME:Data/x") is
++  ** absolute. DOS resolves it from that name, not from the current
++  ** directory, and it carries no "." or ".." elements and no symbolic
++  ** link to follow here, so it is handed over unchanged. Prefixing the
++  ** current directory, or the leading '/' the element walk below adds,
++  ** would make it the parent of the current directory to DOS. */
++  {
++    const char *zColon = strchr(zPath, ':');
++    const char *zSlash = strchr(zPath, '/');
++    if( zColon && (zSlash==0 || zSlash>zColon) ){
++      size_t n = strlen(zPath);
++      if( n+1>(size_t)nOut ) return SQLITE_CANTOPEN_BKPT;
++      memcpy(zOut, zPath, n+1);
++      return SQLITE_OK;
++    }
++  }
++#endif
+   if( zPath[0]!='/' ){
+     char zPwd[SQLITE_MAX_PATHLEN+2];
+     if( osGetcwd(zPwd, sizeof(zPwd)-2)==0 ){
+@@ -64676,6 +64724,19 @@
+   }else if( memDb || memJM ){
+     pPager->journalMode = PAGER_JOURNALMODE_MEMORY;
+   }
++#ifdef __AROS__
++  /* AROS: DeleteFile() fails while any other task holds a lock on the
++  ** file, even for a moment (a stat() from a directory watcher, Workbench,
++  ** a file manager), where POSIX unlink() always succeeds. In DELETE mode
++  ** every commit ends by deleting the journal; a failed delete reports
++  ** SQLITE_IOERR_DELETE and the next reader rolls the committed transaction
++  ** back as a hot journal. TRUNCATE ends a commit through the open handle
++  ** instead (an empty journal is not hot), so it does not depend on what
++  ** other tasks do. PRAGMA journal_mode still selects any mode. */
++  else if( !tempFile ){
++    pPager->journalMode = PAGER_JOURNALMODE_TRUNCATE;
++  }
++#endif
+   /* pPager->xBusyHandler = 0; */
+   /* pPager->pBusyHandlerArg = 0; */
+   pPager->xReiniter = xReinit;

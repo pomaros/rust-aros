@@ -1,0 +1,74 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -240,6 +240,20 @@
+     }
+ }
+ 
++/// The oldest time that a file can carry, for an older one.
++///
++/// AROS dates files from 1 January 1978, local time, and refuses what comes
++/// before (`EINVAL`); archives made for reproducible builds have files of 1970.
++/// Other systems store the nearest time that their file system has.
++fn storable(time: FileTime) -> FileTime {
++    const OLDEST: i64 = 252_547_200; // 2 January 1978 UTC: in 1978 everywhere
++    if cfg!(target_os = "aros") && time.unix_seconds() < OLDEST {
++        FileTime::from_unix_time(OLDEST, 0)
++    } else {
++        time
++    }
++}
++
+ /// Set the last access and modification times for a file on the filesystem.
+ ///
+ /// This function will set the `atime` and `mtime` metadata fields for a file
+@@ -250,8 +264,8 @@
+ {
+     imp::open(p.as_ref())?.set_times(
+         fs::FileTimes::new()
+-            .set_accessed(atime.into())
+-            .set_modified(mtime.into()),
++            .set_accessed(storable(atime).into())
++            .set_modified(storable(mtime).into()),
+     )
+ }
+ 
+@@ -268,10 +282,10 @@
+ ) -> io::Result<()> {
+     let mut times = fs::FileTimes::new();
+     if let Some(t) = atime {
+-        times = times.set_accessed(t.into());
++        times = times.set_accessed(storable(t).into());
+     }
+     if let Some(t) = mtime {
+-        times = times.set_modified(t.into());
++        times = times.set_modified(storable(t).into());
+     }
+     f.set_times(times)
+ }
+@@ -285,7 +299,7 @@
+ where
+     P: AsRef<Path>,
+ {
+-    imp::set_symlink_file_times(p.as_ref(), atime, mtime)
++    imp::set_symlink_file_times(p.as_ref(), storable(atime), storable(mtime))
+ }
+ 
+ /// Set the last modification time for a file on the filesystem.
+@@ -302,7 +316,7 @@
+ where
+     P: AsRef<Path>,
+ {
+-    imp::open(p.as_ref())?.set_times(fs::FileTimes::new().set_modified(mtime.into()))
++    imp::open(p.as_ref())?.set_times(fs::FileTimes::new().set_modified(storable(mtime).into()))
+ }
+ 
+ /// Set the last access time for a file on the filesystem.
+@@ -319,7 +333,7 @@
+ where
+     P: AsRef<Path>,
+ {
+-    imp::open(p.as_ref())?.set_times(fs::FileTimes::new().set_accessed(atime.into()))
++    imp::open(p.as_ref())?.set_times(fs::FileTimes::new().set_accessed(storable(atime).into()))
+ }
+ 
+ #[cfg(test)]

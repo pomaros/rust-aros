@@ -1,0 +1,44 @@
+--- a/src/os/unix/consts.rs
++++ b/src/os/unix/consts.rs
+@@ -85,6 +85,7 @@
+ 
+             target_os = "fuchsia",
+             target_os = "redox",
++            target_os = "aros",
+             target_os = "nto",
+             target_os = "hurd",
+             target_os = "cygwin",
+@@ -125,6 +126,7 @@
+ 
+             target_os = "fuchsia",
+             target_os = "redox",
++            target_os = "aros",
+             target_os = "nto",
+             target_os = "hurd",
+             target_os = "cygwin",
+@@ -179,6 +181,7 @@
+ 
+             target_os = "fuchsia",
+             target_os = "redox",
++            target_os = "aros",
+             target_os = "nto",
+             target_os = "hurd",
+         ))] {
+@@ -225,6 +228,7 @@
+ 
+             target_os = "fuchsia",
+             target_os = "redox",
++            target_os = "aros",
+             target_os = "hurd",
+             target_os = "cygwin",
+         ))] {
+--- a/src/os/unix/mod.rs
++++ b/src/os/unix/mod.rs
+@@ -286,6 +286,7 @@
+                 target_os = "solaris",
+                 target_os = "illumos",
+                 target_os = "redox",
++                target_os = "aros",
+                 target_os = "fuchsia",
+                 target_os = "cygwin",
+             ))] {

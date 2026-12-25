@@ -1,0 +1,321 @@
+--- a/build.rs
++++ b/build.rs
+@@ -205,8 +205,18 @@
+             cfg.define("__USE_MINGW_ANSI_STDIO", "1");
+         }
+     } else {
+-        add_c_files(&mut cfg, "libgit2/src/util/unix");
++        if target.contains("aros") {
++            cfg.file("libgit2/src/util/unix/map.c");
++            cfg.file("libgit2/src/util/unix/realpath.c");
++        } else {
++            add_c_files(&mut cfg, "libgit2/src/util/unix");
++        }
+         cfg.flag("-fvisibility=hidden");
++    }
++    if target.contains("aros") {
++        // No fork() for the ssh command (GIT_SSH_EXEC is off), and a mapping
++        // of a file is a private copy: the emulation reads and writes instead.
++        cfg.define("NO_MMAP", None);
+     }
+     if target.contains("solaris") || target.contains("illumos") {
+         cfg.define("_POSIX_C_SOURCE", "200112L");
+--- a/libgit2/include/git2/common.h
++++ b/libgit2/include/git2/common.h
+@@ -94,9 +94,9 @@
+ /**
+  * The separator used in path list strings (ie like in the PATH
+  * environment variable). A semi-colon ";" is used on Windows and
+- * AmigaOS, and a colon ":" for all other systems.
++ * AmigaOS (AROS too), and a colon ":" for all other systems.
+  */
+-#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(AMIGA)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(AMIGA) || defined(__AROS__)
+ # define GIT_PATH_LIST_SEPARATOR ';'
+ #else
+ # define GIT_PATH_LIST_SEPARATOR ':'
+--- a/libgit2/src/libgit2/streams/socket.c
++++ b/libgit2/src/libgit2/streams/socket.c
+@@ -35,6 +35,25 @@
+ int git_socket_stream__connect_timeout = 0;
+ int git_socket_stream__timeout = 0;
+ 
++#ifdef __AROS__
++/*
++ * AROS: sockets belong to bsdsocket.library, whose base each thread opens for
++ * itself, not to the C library. Http and https come from the transport that
++ * the program registers (git2-curl); git:// is not available.
++ */
++static int default_socket_stream_new(
++	git_stream **out,
++	const char *host,
++	const char *port)
++{
++	GIT_UNUSED(out);
++	GIT_UNUSED(port);
++
++	git_error_set(GIT_ERROR_NET, "failed to connect to %s: "
++		"the git:// protocol is not available on AROS, use https://", host);
++	return -1;
++}
++#else
+ #ifdef GIT_WIN32
+ static void net_set_error(const char *str)
+ {
+@@ -389,6 +408,8 @@
+ 	*out = (git_stream *) st;
+ 	return 0;
+ }
++
++#endif /* __AROS__ */
+ 
+ int git_socket_stream_new(
+ 	git_stream **out,
+--- a/libgit2/src/util/fs_path.c
++++ b/libgit2/src/util/fs_path.c
+@@ -29,6 +29,19 @@
+ 				"filesystem callback returned %d", code); \
+ 	} while(0)
+ 
++#ifdef __AROS__
++size_t git_fs_path_aros_volume(const char *path)
++{
++	size_t len = strcspn(path, ":/");
++
++	if (!len || path[len] != ':' || (path[len + 1] == '/' && path[len + 2] == '/'))
++		return 0;
++
++	return len + 1;
++}
++#endif
++
++#ifndef __AROS__
+ static int dos_drive_prefix_length(const char *path)
+ {
+ 	int i;
+@@ -52,6 +65,7 @@
+ 		; /* skip first UTF-8 character */
+ 	return path[i] == ':' ? i + 1 : 0;
+ }
++#endif
+ 
+ #ifdef GIT_WIN32
+ static bool looks_like_network_computer_name(const char *path, int pos)
+@@ -130,6 +144,11 @@
+ 	while (startp > path && *(startp - 1) != '/')
+ 		startp--;
+ 
++#ifdef __AROS__
++	if (startp == path && git_fs_path_aros_volume(path) <= (size_t)(endp - path))
++		startp += git_fs_path_aros_volume(path);
++#endif
++
+ 	/* Cast is safe because max path < max int */
+ 	len = (int)(endp - startp + 1);
+ 
+@@ -205,6 +224,14 @@
+ 	while (endp > path && *endp != '/')
+ 		endp--;
+ 
++#ifdef __AROS__
++	/* No slash after the volume: the volume is the dir */
++	if (endp == path && git_fs_path_aros_volume(path)) {
++		len = (int)git_fs_path_aros_volume(path);
++		goto Exit;
++	}
++#endif
++
+ 	/* Either the dir is "/" or there are no slashes */
+ 	if (endp == path) {
+ 		path = (*endp == '/') ? "/" : ".";
+@@ -277,11 +304,23 @@
+ 	if (slash >= 0 && buffer->ptr[slash] == '/')
+ 		return (size_t)(slash + 1);
+ 
++#ifdef __AROS__
++	return git_fs_path_aros_volume(buffer->ptr);
++#else
+ 	return 0;
++#endif
+ }
+ 
+ int git_fs_path_root(const char *path)
+ {
++#ifdef __AROS__
++	size_t volume = git_fs_path_aros_volume(path);
++
++	if (volume)
++		return (int)volume - 1;
++
++	return path[0] == '/' ? 0 : -1;
++#else
+ 	int offset = 0, prefix_len;
+ 
+ 	/* Does the root of the path look like a windows drive ? */
+@@ -308,6 +347,7 @@
+ 		return offset;
+ 
+ 	return -1;	/* Not a real error - signals that path is not rooted */
++#endif
+ }
+ 
+ static void path_trim_slashes(git_str *path)
+@@ -413,6 +453,9 @@
+ {
+ 	if (path->asize > 0 &&
+ 		git_str_len(path) > 0 &&
++#ifdef __AROS__
++		path->ptr[git_str_len(path) - 1] != ':' &&
++#endif
+ 		path->ptr[git_str_len(path) - 1] != '/')
+ 		git_str_putc(path, '/');
+ 
+@@ -564,6 +607,10 @@
+ 		}
+ 
+ 		scan = git_str_rfind_next(&iter, '/');
++#ifdef __AROS__
++		if (scan < 0 && iter.size > git_fs_path_aros_volume(path->ptr))
++			scan = (ssize_t)git_fs_path_aros_volume(path->ptr) - 1;
++#endif
+ 		if (scan >= 0) {
+ 			scan++;
+ 			oldc = iter.ptr[scan];
+@@ -576,7 +623,7 @@
+ 		iter.ptr[scan] = oldc;
+ 
+ 	/* relative path: yield for the last component */
+-	if (!error && stop == 0 && iter.ptr[0] != '/') {
++	if (!error && stop == 0 && git_fs_path_root(iter.ptr) < 0) {
+ 		error = cb(data, "");
+ 		if (error)
+ 			ensure_error_set(error);
+--- a/libgit2/src/util/fs_path.h
++++ b/libgit2/src/util/fs_path.h
+@@ -39,6 +39,15 @@
+  * It returns an error code < 0 if there is an allocation error, otherwise
+  * the length of the dirname (which will be > 0).
+  */
++#ifdef __AROS__
++/**
++ * AROS paths start at a volume, device or assign: `Work:dir/file`. The length
++ * of that prefix with its colon, 0 for a path without one and for a URL.
++ * The colon is the root and the separator: `Work:/dir` is the parent of the root.
++ */
++extern size_t git_fs_path_aros_volume(const char *path);
++#endif
++
+ extern char *git_fs_path_dirname(const char *path);
+ extern int git_fs_path_dirname_r(git_str *buffer, const char *path);
+ 
+--- a/libgit2/src/util/futils.c
++++ b/libgit2/src/util/futils.c
+@@ -558,6 +558,10 @@
+ 		}
+ 
+ 		relative = make_path.ptr + len + 1;
++#ifdef __AROS__
++		if (parent_path.ptr[len - 1] == ':') /* no separator after it */
++			relative--;
++#endif
+ 
+ 		/* not recursive? just make this directory relative to its parent. */
+ 		if ((flags & GIT_MKDIR_PATH) == 0)
+--- a/libgit2/src/util/rand.c
++++ b/libgit2/src/util/rand.c
+@@ -115,7 +115,9 @@
+ 	*seed ^= ((uint64_t)getpid() << 48);
+ 	*seed ^= ((uint64_t)getppid() << 32);
+ 	*seed ^= ((uint64_t)getpgid(0) << 28);
++# ifndef __AROS__
+ 	*seed ^= ((uint64_t)getsid(0) << 16);
++# endif
+ 	*seed ^= ((uint64_t)getuid() << 8);
+ 	*seed ^= ((uint64_t)getgid());
+ 
+--- a/libgit2/src/util/str.c
++++ b/libgit2/src/util/str.c
+@@ -669,6 +669,14 @@
+ 	}
+ }
+ 
++/* Whether `separator` is missing after `c`: a volume's colon ends an AROS path. */
++#ifdef __AROS__
++# define NEEDS_SEPARATOR(c, separator) \
++	((c) != (separator) && !((separator) == '/' && (c) == ':'))
++#else
++# define NEEDS_SEPARATOR(c, separator) ((c) != (separator))
++#endif
++
+ int git_str_join_n(git_str *buf, char separator, int nbuf, ...)
+ {
+ 	va_list ap;
+@@ -676,7 +684,7 @@
+ 	size_t total_size = 0, original_size = buf->size;
+ 	char *out, *original = buf->ptr;
+ 
+-	if (buf->size > 0 && buf->ptr[buf->size - 1] != separator)
++	if (buf->size > 0 && NEEDS_SEPARATOR(buf->ptr[buf->size - 1], separator))
+ 		++total_size; /* space for initial separator */
+ 
+ 	/* Make two passes to avoid multiple reallocation */
+@@ -694,7 +702,7 @@
+ 
+ 		GIT_ERROR_CHECK_ALLOC_ADD(&total_size, total_size, segment_len);
+ 
+-		if (segment_len == 0 || segment[segment_len - 1] != separator)
++		if (segment_len == 0 || NEEDS_SEPARATOR(segment[segment_len - 1], separator))
+ 			GIT_ERROR_CHECK_ALLOC_ADD(&total_size, total_size, 1);
+ 	}
+ 	va_end(ap);
+@@ -710,7 +718,7 @@
+ 	out = buf->ptr + buf->size;
+ 
+ 	/* append separator to existing buf if needed */
+-	if (buf->size > 0 && out[-1] != separator)
++	if (buf->size > 0 && NEEDS_SEPARATOR(out[-1], separator))
+ 		*out++ = separator;
+ 
+ 	va_start(ap, nbuf);
+@@ -732,7 +740,7 @@
+ 		}
+ 
+ 		/* skip leading separators */
+-		if (out > buf->ptr && out[-1] == separator)
++		if (out > buf->ptr && !NEEDS_SEPARATOR(out[-1], separator))
+ 			while (segment_len > 0 && *segment == separator) {
+ 				segment++;
+ 				segment_len--;
+@@ -745,7 +753,7 @@
+ 		}
+ 
+ 		/* append trailing separator (except for last item) */
+-		if (i < nbuf - 1 && out > buf->ptr && out[-1] != separator)
++		if (i < nbuf - 1 && out > buf->ptr && NEEDS_SEPARATOR(out[-1], separator))
+ 			*out++ = separator;
+ 	}
+ 	va_end(ap);
+@@ -776,7 +784,7 @@
+ 	/* figure out if we need to insert a separator */
+ 	if (separator && strlen_a) {
+ 		while (*str_b == separator) { str_b++; strlen_b--; }
+-		if (str_a[strlen_a - 1] != separator)
++		if (NEEDS_SEPARATOR(str_a[strlen_a - 1], separator))
+ 			need_sep = 1;
+ 	}
+ 
+@@ -828,12 +836,12 @@
+ 	if (separator) {
+ 		if (len_a > 0) {
+ 			while (*str_b == separator) { str_b++; len_b--; }
+-			sep_a = (str_a[len_a - 1] != separator);
++			sep_a = NEEDS_SEPARATOR(str_a[len_a - 1], separator);
+ 		}
+ 		if (len_a > 0 || len_b > 0)
+ 			while (*str_c == separator) { str_c++; len_c--; }
+ 		if (len_b > 0)
+-			sep_b = (str_b[len_b - 1] != separator);
++			sep_b = NEEDS_SEPARATOR(str_b[len_b - 1], separator);
+ 	}
+ 
+ 	GIT_ERROR_CHECK_ALLOC_ADD(&len_total, len_a, sep_a);
