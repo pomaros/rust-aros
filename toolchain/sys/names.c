@@ -14,5 +14,7 @@ void aros_rs_names_utf8(void)
 {
 #ifdef __POSIXC_NAMES_UTF8
     __posixc_names_utf8();
+#else
+#warning "this SDK has no __posixc_names_utf8(): accented file names stay in ISO-8859-1"
 #endif
 }

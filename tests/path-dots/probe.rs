@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 John Knipper
 //! Accented file names and `..` through std, on AROS: exits with the number of failures.
-use std::{fs, path::Path, process};
+use std::{ffi::OsStr, fs, os::unix::ffi::OsStrExt, path::Path, process};
 fn main() {
     let base = Path::new("RAM:names-probe");
     let _ = fs::remove_dir_all(base);
@@ -14,6 +14,10 @@ fn main() {
     check("read back", fs::read_to_string(base.join("été/café.txt")).ok().as_deref() == Some("crème"));
     check("..", fs::read_to_string(base.join("été/dedans/../café.txt")).ok().as_deref() == Some("crème"));
     check(". and .. twice", fs::read_to_string(base.join("./été/dedans/../../été/café.txt")).ok().as_deref() == Some("crème"));
+    // The name as DOS programs write it, on a volume that stores what it is given.
+    fs::write(base.join(OsStr::from_bytes(b"dos\xe9")), "").unwrap();
+    let dos: Vec<_> = fs::read_dir(base).unwrap().map(|e| e.unwrap().file_name()).collect();
+    check(&format!("a DOS name reads as UTF-8 {dos:?}"), dos.contains(&"dosé".into()));
     std::env::set_current_dir(base.join("été/dedans")).unwrap();
     check("relative ..", fs::read_to_string("../café.txt").ok().as_deref() == Some("crème"));
     check("rename", fs::rename("../café.txt", "../thé.txt").is_ok() && Path::new("../thé.txt").exists() && !Path::new("../café.txt").exists());
